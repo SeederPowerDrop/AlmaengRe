@@ -72,6 +72,13 @@ struct AppCommands: Commands {
         .disabled(!store.canShowHome)
       Button(L10n.text("home.resume")) { Task { await store.resumeWorkspace() } }
         .disabled(!store.showsHome || !store.canResumeWorkspace || !store.canShowHome)
+      Divider()
+      Menu(BatchActionsL10n.text("export.toolbar")) { MediaConversionMenuItems(store: store) }
+        .disabled(!store.canPresentMediaConversion)
+      Button(BatchActionsL10n.text("share.menu")) { store.shareSelectedFiles() }
+        .disabled(store.showsHome || !store.canStartBatchOperation)
+      Button(BatchActionsL10n.text("share.application")) { store.openSelectedFilesWithApplication() }
+        .disabled(store.showsHome || !store.canStartBatchOperation)
     }
 
     CommandMenu(L10n.text("탐색")) {
@@ -133,7 +140,7 @@ struct AppCommands: Commands {
             ForEach(FilenameDisplaySize.allCases) { size in
               Text(size.title).tag(size)
             }
-          }
+          }.pickerStyle(.inline).labelsHidden()
         }
         Toggle(L10n.text("몽땅보기 번호 표시"), isOn: $store.showsOverviewNumbers)
         Button(L10n.text("이미지 정보 패널")) { store.toggleInspector(.information) }

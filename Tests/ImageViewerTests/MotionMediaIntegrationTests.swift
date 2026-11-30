@@ -219,9 +219,11 @@ struct MotionMediaIntegrationTests {
     #expect(restored.assets.contains { $0.isVideo } == !targetShowsVideos)
     #expect(restored.selectedURLs.isSubset(of: Set(restored.assets.map(\.url))))
     #expect(restored.presentationMode == .folderComparison)
-    #expect(restored.folderComparison.first.assets.count == 2)
+    // Comparison browses mixed media independently of the regular viewer's
+    // video-visibility preference, including while its session is restored.
+    #expect(restored.folderComparison.first.assets.count == 3)
     #expect(restored.folderComparison.second.assets.count == 1)
-    #expect(restored.folderComparison.first.assets.allSatisfy { !$0.isVideo })
+    #expect(restored.folderComparison.first.assets.contains { $0.isVideo })
     #expect(restored.alert == nil)
     restored.presentationMode = .viewer
     #expect(restored.isFiltering)

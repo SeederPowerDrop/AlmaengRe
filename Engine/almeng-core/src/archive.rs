@@ -224,9 +224,13 @@ mod tests {
         assert!(validate_size(1, 1, MAX_TOTAL_BYTES).is_err());
     }
     fn temp() -> std::path::PathBuf {
+        // SystemTime can repeat across parallel tests even at nanosecond precision.
+        static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let unique = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let p = std::env::temp_dir().join(format!(
-            "almeng-zip-test-{}-{}",
+            "almeng-zip-test-{}-{}-{}",
             std::process::id(),
+            unique,
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()

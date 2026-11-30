@@ -322,6 +322,35 @@ struct OverviewScrollIdentityTests {
     #expect(rapidRequests.allSatisfy { !$0.animated })
     #expect(!rapidRequests.contains { $0.request.assetID == retainedURL })
     #expect(scrollRequests.last?.animated == false)
+
+    store.libraryQuery.sort = .nameAscending
+    try await wait("same_order_sort_setup", diagnostics: { snapshot(store: store) }) {
+      host.layoutSubtreeIfNeeded(); host.displayIfNeeded()
+      return !store.isFiltering && preloader.visibleIndices.contains(0)
+    }
+    try await settle(host)
+    let sameOrder = store.assets.map(\.id)
+    let orderRevision = store.assetOrderRevision
+    let oldReveal = store.overviewSortRevealRevision
+    let last = store.assets.count - 1
+    let bottom = max(0, (scroll.documentView?.bounds.height ?? 0) - scroll.contentView.bounds.height)
+    scroll.contentView.scroll(to: CGPoint(x: 0, y: bottom))
+    scroll.reflectScrolledClipView(scroll.contentView)
+    try await wait("same_order_manual_scroll", diagnostics: { snapshot(store: store) }) {
+      host.layoutSubtreeIfNeeded(); host.displayIfNeeded()
+      return preloader.visibleIndices.contains(last)
+    }
+    // All entries have the same extension. Changing the sort still explicitly
+    // asks to reveal the clicked file, even though no URL order changed.
+    store.libraryQuery.sort = .typeAscending
+    try await wait("same_order_sort_reveals_selection", diagnostics: { snapshot(store: store) }) {
+      host.layoutSubtreeIfNeeded(); host.displayIfNeeded()
+      return !store.isFiltering && preloader.visibleIndices.contains(0)
+        && store.overviewSortRevealRevision != oldReveal
+    }
+    #expect(store.assets.map(\.id) == sameOrder)
+    #expect(store.assetOrderRevision == orderRevision)
+    #expect(store.currentAsset?.url == firstURL && store.selectedURLs == [firstURL])
   }
 
   @Test("컬렉션 전환은 이전 보완을 무효화하고 quiet 뒤 새 viewport만 허용한다")

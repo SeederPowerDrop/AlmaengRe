@@ -37,7 +37,8 @@ struct OverviewView: View {
   }
 
   private var focusScrollRequest: OverviewFocusScrollRequest {
-    OverviewFocusScrollRequest(collectionRevision: store.assetOrderRevision, assetID: store.currentAsset?.id)
+    OverviewFocusScrollRequest(collectionRevision: store.assetOrderRevision, assetID: store.currentAsset?.id,
+      sortRevision: store.overviewSortRevealRevision)
   }
 
   private func columns(for size: CGFloat) -> [GridItem] {
@@ -99,6 +100,7 @@ struct OverviewView: View {
                       .allowsHitTesting(false)
                       .accessibilityHidden(true)
                   }
+                  .id(asset.id)
               }
             }
             .padding(18)
@@ -222,6 +224,7 @@ struct OverviewView: View {
               measuredCollectionRevision == scrollRequest.collectionRevision,
               appliedScrollRequest != scrollRequest, let target = scrollRequest.assetID else { return }
             let sameCollection = appliedScrollRequest?.collectionRevision == scrollRequest.collectionRevision
+              && appliedScrollRequest?.sortRevision == scrollRequest.sortRevision
             let visibleCount = cellFrames.visibleRevision == scrollRequest.collectionRevision
               ? cellFrames.visibleIndices.count : 0
             let nearby = appliedScrollIndex.map {
@@ -253,17 +256,11 @@ struct OverviewView: View {
 
       Divider()
 
-      SelectionViewingEntryBar(store: store)
-
       OverviewFooterLayout {
         OverviewControls(store: store, sizeState: thumbnailSizeState,
           committedSize: thumbnailSizeState.value, footerWidth: footerWidth,
           isAdjustingThumbnailSize: $isAdjustingThumbnailSize)
-        ViewThatFits(in: .horizontal) {
-          BatchQuickActionsView(store: store)
-          BatchQuickActionsView(store: store, layout: .icons)
-          BatchQuickActionsView(store: store, layout: .twoRows)
-        }
+        OverviewSelectionActions(store: store)
       }
       .background {
         GeometryReader { geometry in
@@ -531,6 +528,7 @@ struct OverviewView: View {
 struct OverviewFocusScrollRequest: Equatable {
   let collectionRevision: UUID
   let assetID: URL?
+  var sortRevision: UInt64 = 0
 }
 
 private struct OverviewFocusScrollTaskID: Equatable {
@@ -639,24 +637,14 @@ private struct OverviewControls: View {
           .frame(width: 60, alignment: .trailing)
       }
       Spacer(minLength: 0)
-      if footerWidth >= 360 {
-        ViewThatFits(in: .horizontal) {
-          HStack(spacing: 8) {
-            BatchActionsMenu(store: store)
-            Text(store.positionDescription)
-              .font(ViewerUIMetrics.font(size: 11, weight: .medium))
-              .monospacedDigit()
-              .foregroundStyle(.secondary)
-              .viewerPadding(.horizontal, 8)
-              .viewerPadding(.vertical, 4)
-              .background(ViewerTheme.controlFill, in: RoundedRectangle(cornerRadius: 5))
-              .fixedSize()
-          }
-          BatchActionsMenu(store: store, compact: true)
-        }
-      } else {
-        BatchActionsMenu(store: store, compact: true)
+      if footerWidth >= 180 {
+        Text(store.positionDescription)
+          .font(ViewerUIMetrics.font(size: 11, weight: .medium))
+          .monospacedDigit()
+          .foregroundStyle(.secondary)
+          .fixedSize()
       }
+
     }
     .onDisappear { finishDrag() }
   }

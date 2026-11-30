@@ -47,7 +47,7 @@ struct LocalizedControlsLayoutTests {
     playback.toggleSelection(video.id)
 
     let gutter: CGFloat = 40
-    let height: CGFloat = 1_650
+    let height: CGFloat = 1_850
     let root = VStack(spacing: 20) {
       HStack(spacing: 12) {
         ViewerPageNavigationHint(store: store, shortcuts: shortcuts)
@@ -56,6 +56,8 @@ struct LocalizedControlsLayoutTests {
         ViewerPageNavigationHint(store: store, shortcuts: shortcuts)
       }.padding(.horizontal, 16)
       LibraryControlsView(store: store).padding(.horizontal, 16)
+      FolderMemoryOptions(formats: .constant(true), search: .constant(false), marks: .constant(true))
+        .padding(.horizontal, 16)
       VideoGridPlaybackControls(state: playback, visibleAssets: [video])
       BottomControlBar(store: store, shortcuts: shortcuts)
       BottomControlBar(store: singleStore, shortcuts: shortcuts)

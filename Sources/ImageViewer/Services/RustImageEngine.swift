@@ -54,6 +54,45 @@ enum RustImageEngine {
     let op = "limits"; let mode: String; let snapshot: ImageResourceSnapshot; let storage: ImageStorageKind
   }
   static func limits(mode: ImageLoadingMode, snapshot: ImageResourceSnapshot,
+    storage: ImageStorageKind) -> ImageResourceLimits {
+    let modeTag: UInt32 = switch mode {
+    case .slow: 0
+    case .normal: 1
+    case .comfortable: 2
+    case .priority: 3
+    }
+    let storageTag: UInt32 = switch storage {
+    case .unknown: 0
+    case .internalSSD: 1
+    case .external: 2
+    case .removable: 3
+    case .network: 4
+    }
+    // A by-value POD boundary avoids JSON allocation/parsing in every admission.
+    // Rust still owns every threshold; only enum representation is mapped here.
+    let value = am_resource_limits(AmResourcePolicyInput(
+      physical_memory: snapshot.physicalMemory,
+      active_processor_count: Int64(snapshot.activeProcessorCount),
+      cpu_busy_fraction: snapshot.cpuBusyFraction ?? .nan,
+      mode: modeTag, storage: storageTag,
+      apple_silicon: snapshot.appleSilicon ? 1 : 0,
+      is_app_active: snapshot.isAppActive ? 1 : 0,
+      low_power_mode: snapshot.lowPowerMode ? 1 : 0,
+      thermal: Int32(snapshot.thermal.rawValue), memory_pressure: Int32(snapshot.memoryPressure.rawValue)))
+    let priority: ImageExecutionPriority = switch value.visible_task_priority {
+    case 2: .userInitiated
+    case 1: .utility
+    default: .background
+    }
+    return ImageResourceLimits(totalConcurrentLoads: Int(value.total_concurrent_loads),
+      renderCacheBytes: Int(value.render_cache_bytes), thumbnailCacheBytes: Int(value.thumbnail_cache_bytes),
+      prefetchCount: Int(value.prefetch_count), prefetchDelayMilliseconds: Int(value.prefetch_delay_milliseconds),
+      visibleTaskPriority: priority, permitsSpeculation: value.permits_speculation != 0,
+      interLoadDelayMilliseconds: Int(value.inter_load_delay_milliseconds))
+  }
+
+  /// Independent transport oracle for ABI equivalence tests; no production callers.
+  static func limitsUsingJSON(mode: ImageLoadingMode, snapshot: ImageResourceSnapshot,
     storage: ImageStorageKind) throws -> ImageResourceLimits {
     var snapshot = snapshot
     if snapshot.cpuBusyFraction?.isFinite == false { snapshot.cpuBusyFraction = nil }

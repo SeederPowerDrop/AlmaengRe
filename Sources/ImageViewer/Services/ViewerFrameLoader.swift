@@ -18,6 +18,7 @@ struct ViewerFrameRequest: Hashable, Sendable {
   let adjustments: ImageAdjustments
   let prefersHDR: Bool
   var loadingPolicy: ViewerFrameLoadingPolicy = .quality
+  var awaitsPreviewGeometry = false
 
   func hasSameContent(as other: Self) -> Bool {
     asset.url == other.asset.url && asset.byteCount == other.asset.byteCount
@@ -29,6 +30,7 @@ struct ViewerFrameRequest: Hashable, Sendable {
   static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.hasSameContent(as: rhs) && lhs.maxPixelSize == rhs.maxPixelSize
       && lhs.loadingPolicy == rhs.loadingPolicy
+      && lhs.awaitsPreviewGeometry == rhs.awaitsPreviewGeometry
   }
 
   func hash(into hasher: inout Hasher) {
@@ -40,6 +42,7 @@ struct ViewerFrameRequest: Hashable, Sendable {
     hasher.combine(prefersHDR)
     hasher.combine(maxPixelSize)
     hasher.combine(loadingPolicy)
+    hasher.combine(awaitsPreviewGeometry)
   }
 }
 
@@ -126,8 +129,12 @@ final class ViewerFrameLoader: ObservableObject {
     let isEditing = target.map {
       $0.request.asset.id == request.asset.id && $0.request.adjustments != request.adjustments
     } == true
+    // A first RAW preview also supplies fitted geometry. Give it the same bounded
+    // head start as navigation, avoiding an oversized decode that cannot stop
+    // halfway when that preview replaces the conservative viewport request.
     let refinementDelay = request.loadingPolicy == .responsive ? multiImageSettleDelay
-      : isEditing ? editingSettleDelay : isNavigatingRAW ? rawNavigationSettleDelay : settleDelay
+      : isEditing ? editingSettleDelay
+      : (isNavigatingRAW || request.awaitsPreviewGeometry) ? rawNavigationSettleDelay : settleDelay
     revision &+= 1
     let work = Work(request: request, revision: revision, preview: preview,
       render: render, onReady: onReady)

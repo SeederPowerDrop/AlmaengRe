@@ -34,3 +34,16 @@
 "clear" = "Xóa điều kiện";
 "cancel" = "Hủy";
 "apply" = "Áp dụng";
+
+/* Per-folder collection preferences */
+"folderMemory.title" = "Ghi nhớ cách xem từng thư mục";
+"folderMemory.help" = "Luôn ghi nhớ thứ tự sắp xếp cho từng thư mục. Khi mở lại, bộ lọc được bật sẽ khôi phục giá trị gần nhất; bộ lọc bị tắt sẽ được xóa.";
+"folderMemory.formats" = "Khôi phục bộ lọc định dạng";
+"folderMemory.search" = "Khôi phục tìm kiếm nâng cao";
+"folderMemory.marks" = "Khôi phục bộ lọc phân loại";
+
+/* Overview file activation */
+"overview.open.setting" = "Thao tác nhấp đúp";
+"overview.open.viewer" = "Mở trong trình xem";
+"overview.open.focus" = "Mở ở chế độ tập trung";
+"overview.open.spaceHelp" = "Phím Space luôn mở tệp đang chọn trong trình xem một mục.";

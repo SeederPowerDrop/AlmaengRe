@@ -7,6 +7,34 @@ import Testing
 @MainActor
 @Suite("빠른 이미지 이동 중 표시 유지와 비동기 프레임 교체")
 struct ViewerFrameLoaderTests {
+  @Test("첫 RAW의 비율을 기다리며 시작한 큰 디코드를 취소하는 낭비를 막고 실패 시에도 진행한다")
+  func initialRAWGeometryGetsBoundedPreviewHeadStart() async throws {
+    let settling = ControlledViewerSettling()
+    let loader = ViewerFrameLoader(waitForSettling: { await settling.wait($0) })
+    let previews = ControlledViewerFrames()
+    let renders = ControlledViewerFrames()
+    defer { loader.stop(); Task { await settling.releaseAll() } }
+    let asset = request(1).asset.replacingURL(URL(fileURLWithPath: "/synthetic-first.dng"))
+    let initial = ViewerFrameRequest(asset: asset, maxPixelSize: 4608,
+      adjustments: .identity, prefersHDR: true, awaitsPreviewGeometry: true)
+    let fitted = ViewerFrameRequest(asset: asset, maxPixelSize: 3072,
+      adjustments: .identity, prefersHDR: true)
+    #expect(initial != fitted)
+    load(initial, into: loader, previews: previews, renders: renders)
+    try await waitUntil { await settling.delays.count == 1 }
+    #expect(await settling.delays == [.milliseconds(280)])
+    try await waitUntil { await previews.starts.count == 1 }
+    await previews.fail(0)
+    await settling.releaseAll()
+    // A failed/slow preview cannot block precise rendering indefinitely.
+    try await waitUntil { await renders.starts.count == 1 }
+    await renders.succeed(0, with: try frame(width: 4096))
+    try await waitUntil { loader.presentation?.request == initial }
+    load(fitted, into: loader, previews: previews, renders: renders)
+    try await waitUntil { await settling.delays.count == 2 }
+    #expect(await settling.delays == [.milliseconds(280), .milliseconds(120)])
+  }
+
   @Test("표시 타일 수에 따라 준비 시간을 바꾸되 미리보기와 최종 해상도·HDR 요청을 유지한다",
     arguments: [4, 5])
   func visibleCountControlsSchedulingWithoutReducingQuality(visibleCount: Int) async throws {

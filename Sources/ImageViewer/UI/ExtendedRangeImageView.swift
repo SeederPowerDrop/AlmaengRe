@@ -83,7 +83,10 @@ final class ExtendedRangeBackingView: NSView {
 
   private func configureLayer() {
     wantsLayer = true
-    layer?.contentsGravity = .resize
+    // SwiftUI can update the bitmap before the backing view's new bounds (or
+    // vice versa). Keep both transitional states proportional when portrait and
+    // landscape files, previews and HDR detail frames replace one another.
+    layer?.contentsGravity = .resizeAspect
     layer?.backgroundColor = NSColor.clear.cgColor
     layer?.masksToBounds = true
   }

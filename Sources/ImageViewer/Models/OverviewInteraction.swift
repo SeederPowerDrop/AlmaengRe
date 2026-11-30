@@ -1,5 +1,11 @@
 import AppKit
 
+enum OverviewDoubleClickAction: String, CaseIterable, Identifiable {
+  case viewer, focus
+  var id: Self { self }
+  var title: String { LibrarySearchL10n.text("overview.open." + rawValue) }
+}
+
 enum OverviewGridNavigation {
   static func columnCount(width: CGFloat, thumbnailSize: CGFloat) -> Int {
     guard width.isFinite, thumbnailSize.isFinite else { return 1 }

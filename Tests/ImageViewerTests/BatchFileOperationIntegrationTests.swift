@@ -7,6 +7,100 @@ import Testing
 @Suite("선택한 원본 파일 복사·이동·휴지통 통합")
 @MainActor
 struct BatchFileOperationIntegrationTests {
+  @Test("삭제 확인은 한 번이며 완료 창 없이 다음 파일을 보여주고 다른 비트맵을 보존한다",
+    arguments: [false, true], [1, 4])
+  func oneTrashConfirmationAndRetainedPixels(overview: Bool, pageSize: Int) async throws {
+    let fixture = try Fixture()
+    let store = fixture.makeStore(operator: fixture.fakeTrashOperator())
+    defer { cleanup(store, fixture: fixture) }
+    try await openPhotos(store, fixture: fixture)
+    store.setImagesPerPage(pageSize)
+    store.presentationMode = overview ? .overview : .viewer
+    let original = store.assets[0]
+    let neighbor = store.assets[1]
+    let frame = try await store.pipeline.renderFrame(url: neighbor.url, maxPixelSize: 512,
+      adjustments: .identity, prefersHDR: true)
+    let thumbnail = try await store.thumbnailPipeline.browsingThumbnail(for: neighbor)
+    store.presentFileOperation(.trash, urls: [original.url])
+    let request = try #require(store.fileOperationRequest)
+    store.confirmTrash(requestID: request.id, skipFurtherConfirmations: false)
+    #expect(store.batchSheet == nil && store.isBatchBusy)
+    // A repeated key press cannot schedule a second deletion while this one runs.
+    store.presentFileOperation(.trash, urls: [neighbor.url])
+    await store.waitForTrashOperation()
+    #expect(store.alert == nil && store.batchSheet == nil && store.fileOperationRequest == nil)
+    #expect(store.statusMessage == nil && !store.isBatchBusy)
+    #expect(store.currentAsset?.url == neighbor.url)
+    #expect(try fixture.names(in: fixture.fakeTrash) == [original.filename])
+    #expect(!store.deletionSession.skipsConfirmation)
+    let cached = try #require(await store.pipeline.cachedStillFrame(for: neighbor, maxPixelSize: 512,
+      adjustments: .identity, prefersHDR: true))
+    #expect(cached.image === frame.image)
+    #expect(await store.thumbnailPipeline.cachedMemoryPreview(for: neighbor, maxPixelSize: 512) === thumbnail)
+    store.presentFileOperation(.trash)
+    #expect(store.batchSheet == .fileOperation)
+  }
+
+  @Test("삭제 생략은 앱 실행 세션을 공유하고 취소·재시작에는 남지 않는다")
+  func skipTrashForProcessSessionOnly() async throws {
+    let fixture = try Fixture()
+    let session = FileDeletionSession()
+    let store = fixture.makeStore(operator: fixture.fakeTrashOperator(), session: session)
+    defer { cleanup(store, fixture: fixture) }
+    try await openPhotos(store, fixture: fixture)
+    store.presentFileOperation(.trash)
+    let cancelled = try #require(store.fileOperationRequest)
+    store.batchSheet = nil
+    #expect(!session.skipsConfirmation)
+    store.confirmTrash(requestID: cancelled.id, skipFurtherConfirmations: true)
+    #expect(!session.skipsConfirmation && !store.isBatchBusy)
+    store.presentFileOperation(.trash)
+    let request = try #require(store.fileOperationRequest)
+    store.confirmTrash(requestID: request.id, skipFurtherConfirmations: true)
+    await store.waitForTrashOperation()
+    #expect(session.skipsConfirmation && store.assets.count == 3)
+    let anotherWindow = fixture.makeStore(operator: fixture.fakeTrashOperator(), session: session)
+    try await openPhotos(anotherWindow, fixture: fixture, count: 3)
+    anotherWindow.presentFileOperation(.trash)
+    #expect(anotherWindow.batchSheet == nil && anotherWindow.fileOperationRequest == nil)
+    await anotherWindow.waitForTrashOperation()
+    #expect(anotherWindow.alert == nil && anotherWindow.assets.count == 2)
+    // Same saved preferences/workspace, fresh process-lifetime state.
+    anotherWindow.saveSessionNow()
+    let restarted = fixture.makeStore(operator: fixture.fakeTrashOperator(), session: FileDeletionSession())
+    try await openPhotos(restarted, fixture: fixture, count: 2)
+    restarted.presentFileOperation(.trash)
+    #expect(restarted.batchSheet == .fileOperation && restarted.fileOperationRequest != nil)
+    #expect(!restarted.deletionSession.skipsConfirmation)
+    restarted.batchSheet = nil
+    #expect(try fixture.names(in: fixture.photos).count == 2)
+  }
+
+  @Test("삭제 일부 실패는 성공만 반영하고 오류 한 개를 보여준다")
+  func trashFailuresAreCombined() async throws {
+    let fixture = try Fixture()
+    let destination = fixture.fakeTrash
+    let fileOperator = BatchFileOperator(trashFile: { source in
+      if source.lastPathComponent == "photo1.png" { throw CocoaError(.fileWriteNoPermission) }
+      let target = destination.appendingPathComponent(source.lastPathComponent)
+      try BatchFileOperator.moveExclusively(source, target)
+      return target
+    })
+    let store = fixture.makeStore(operator: fileOperator)
+    defer { cleanup(store, fixture: fixture) }
+    try await openPhotos(store, fixture: fixture)
+    let failed = store.assets[0]
+    store.presentFileOperation(.trash, urls: [failed.url, store.assets[1].url])
+    let request = try #require(store.fileOperationRequest)
+    store.confirmTrash(requestID: request.id, skipFurtherConfirmations: true)
+    await store.waitForTrashOperation()
+    #expect(store.batchSheet == nil && !store.isBatchBusy)
+    #expect(store.alert?.message.contains("photo1.png") == true)
+    #expect(store.assets.map(\.filename) == ["photo1.png", "photo3.png", "photo4.png"])
+    #expect(try Data(contentsOf: failed.url) == fixture.png)
+    #expect(try fixture.names(in: fixture.fakeTrash) == ["photo2.png"])
+  }
+
   @Test("뷰어와 몽땅보기의 직접 선택 복사는 분류 상속 설정을 따르고 원본을 보존한다",
     arguments: [false, true], [false, true])
   func directSelectionCopiesOnlyChosenOriginals(overview: Bool, inherit: Bool) async throws {
@@ -718,9 +812,11 @@ struct BatchFileOperationIntegrationTests {
       for index in 1...count { try png.write(to: photos.appendingPathComponent("photo\(index).png")) }
     }
 
-    @MainActor func makeStore(operator fileOperator: BatchFileOperator = BatchFileOperator()) -> AppStore {
+    @MainActor func makeStore(operator fileOperator: BatchFileOperator = BatchFileOperator(),
+      session: FileDeletionSession? = nil) -> AppStore {
       AppStore(defaults: defaults, monitorsSystemResources: false,
-        photoMarkDatabaseURL: database, batchFileOperator: fileOperator)
+        photoMarkDatabaseURL: database, batchFileOperator: fileOperator,
+        deletionSession: session ?? FileDeletionSession())
     }
 
     func fakeTrashOperator() -> BatchFileOperator {

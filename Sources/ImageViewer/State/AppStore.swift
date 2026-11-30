@@ -21,6 +21,10 @@ final class AppStore: ObservableObject {
   let mediaSoundSession = MediaSoundSession()
   let overviewMediaPreview = OverviewMediaPreviewState()
   let videoGridPlayback: VideoGridPlaybackState
+  @Published var overviewDoubleClickAction: OverviewDoubleClickAction {
+    didSet { preferences.set(overviewDoubleClickAction.rawValue, forKey: Self.overviewDoubleClickDefaultsKey) }
+  }
+  private static let overviewDoubleClickDefaultsKey = "ImageViewer.OverviewDoubleClickAction.v1"
   @Published var automaticallyPlaysSingleMedia: Bool {
     didSet { preferences.set(automaticallyPlaysSingleMedia, forKey: Self.singleMediaAutoplayDefaultsKey) }
   }
@@ -80,6 +84,19 @@ final class AppStore: ObservableObject {
     didSet {
       guard oldValue != libraryQuery, !isApplyingSession else { return }
       libraryQueryRevision &+= 1
+      if oldValue.sort != libraryQuery.sort { librarySortRevision &+= 1 }
+      if let folder = currentFolderURL, !isLoading, !isRestoringSession {
+        folderViewPreferences.update(folder) { saved in
+          if oldValue.sort != libraryQuery.sort { saved.query.sort = libraryQuery.sort }
+          if oldValue.formats != libraryQuery.formats || oldValue.fileExtensions != libraryQuery.fileExtensions
+            || oldValue.mediaKind != libraryQuery.mediaKind {
+            saved.query.formats = libraryQuery.formats
+            saved.query.fileExtensions = libraryQuery.fileExtensions
+            saved.query.mediaKind = libraryQuery.mediaKind
+          }
+          if oldValue.searchFilters != libraryQuery.searchFilters { saved.query.searchFilters = libraryQuery.searchFilters }
+        }
+      }
       applyLibraryQuery()
     }
   }
@@ -118,7 +135,10 @@ final class AppStore: ObservableObject {
   }
   @Published var photoMarkFilter = PhotoMarkFilter() {
     didSet {
-      guard oldValue != photoMarkFilter else { return }
+      guard oldValue != photoMarkFilter, !isApplyingSession else { return }
+      if let folder = currentFolderURL, !isLoading, !isRestoringSession {
+        folderViewPreferences.update(folder) { $0.marks = photoMarkFilter }
+      }
       applyLibraryQuery()
     }
   }
@@ -126,6 +146,7 @@ final class AppStore: ObservableObject {
   /// Metadata-only updates still invalidate library work, but do not move the
   /// user's viewport or recreate measurements for the same ordered photo IDs.
   @Published private(set) var assetOrderRevision = UUID()
+  @Published private(set) var overviewSortRevealRevision: UInt64 = 0
   @Published private(set) var currentFolderURL: URL?
   @Published var showsFolderTree: Bool {
     didSet { preferences.set(showsFolderTree, forKey: Self.folderTreeDefaultsKey) }
@@ -146,6 +167,9 @@ final class AppStore: ObservableObject {
   }
   @Published private(set) var fileOperationRequest: BatchFileOperationRequest?
   @Published private(set) var isManagingFiles = false
+  @Published private(set) var isPreparingTrash = false
+  private var trashOperationTask: Task<Void, Never>?
+  let deletionSession: FileDeletionSession
   private var explicitBatchAssets: [ImageAsset]?
   @Published var wallpaperRequest: WallpaperRequest? {
     didSet { if wallpaperRequest != nil { pauseSlideshow() } }
@@ -322,6 +346,16 @@ final class AppStore: ObservableObject {
   private var comparisonReturnMode: PresentationMode = .viewer
 
   private let preferences: UserDefaults
+  private let folderViewPreferences: FolderViewPreferences
+  @Published var restoresFolderFormats: Bool {
+    didSet { preferences.set(restoresFolderFormats, forKey: "ImageViewer.RestoreFolderFormats.v1") }
+  }
+  @Published var restoresFolderSearch: Bool {
+    didSet { preferences.set(restoresFolderSearch, forKey: "ImageViewer.RestoreFolderSearch.v1") }
+  }
+  @Published var restoresFolderMarks: Bool {
+    didSet { preferences.set(restoresFolderMarks, forKey: "ImageViewer.RestoreFolderMarks.v1") }
+  }
   private let sessionPersistence: ViewerSessionPersistence
   private var sessionSubscriptions: Set<AnyCancellable> = []
   private var sessionSaveTask: Task<Void, Never>?
@@ -338,6 +372,7 @@ final class AppStore: ObservableObject {
   private var collectionQueryGeneration = UUID()
   private var libraryQueryNeedsResume = false
   private var libraryQueryRevision: UInt64 = 0
+  private var librarySortRevision: UInt64 = 0
   private var queryFocusID: String?
   private var favoriteAccess: [UUID: ImageLibraryAccess] = [:]
   private let library = ImageLibrary()
@@ -379,13 +414,17 @@ final class AppStore: ObservableObject {
   init(defaults: UserDefaults = .standard, monitorsSystemResources: Bool = true,
     photoMarkDatabaseURL: URL? = nil, batchFileOperator: BatchFileOperator = BatchFileOperator(),
     thumbnailDiskCache: ThumbnailDiskCache? = .shared,
-    queryExecutor: LibraryQueryExecutor = .shared) {
+    queryExecutor: LibraryQueryExecutor = .shared, deletionSession: FileDeletionSession? = nil,
+    resourceGovernor: ImageResourceGovernor? = nil) {
+    self.deletionSession = deletionSession ?? .shared
     self.queryExecutor = queryExecutor
     let queryReusePool = RustQueryReusePool()
     querySession = RustQuerySession(pool: queryReusePool)
     self.batchFileOperator = batchFileOperator
     videoGridPlayback = VideoGridPlaybackState(soundSession: mediaSoundSession)
     preferences = defaults
+    overviewDoubleClickAction = defaults.string(forKey: Self.overviewDoubleClickDefaultsKey)
+      .flatMap(OverviewDoubleClickAction.init(rawValue:)) ?? .viewer
     automaticallyPlaysSingleMedia = defaults.object(forKey: Self.singleMediaAutoplayDefaultsKey) as? Bool ?? true
     frameLayout = ViewerFrameLayoutStore(defaults: defaults)
     recentPhotos = RecentPhotoStore(defaults: defaults)
@@ -393,6 +432,10 @@ final class AppStore: ObservableObject {
     photoMarks = PhotoMarkStore(databaseURL: photoMarkDatabaseURL,
       inMemory: photoMarkDatabaseURL == nil && defaults !== UserDefaults.standard)
     photoMarkPreferences = PhotoMarkPreferences(defaults: defaults)
+    folderViewPreferences = FolderViewPreferences(defaults: defaults)
+    restoresFolderFormats = defaults.object(forKey: "ImageViewer.RestoreFolderFormats.v1") as? Bool ?? true
+    restoresFolderSearch = defaults.object(forKey: "ImageViewer.RestoreFolderSearch.v1") as? Bool ?? true
+    restoresFolderMarks = defaults.object(forKey: "ImageViewer.RestoreFolderMarks.v1") as? Bool ?? true
     sessionPersistence = ViewerSessionPersistence(defaults: defaults)
     favoriteFolders = sessionPersistence.loadFavorites()
     showsFolderTree = defaults.bool(forKey: Self.folderTreeDefaultsKey)
@@ -413,7 +456,7 @@ final class AppStore: ObservableObject {
     imageInterpolationMode =
       defaults.string(forKey: Self.imageInterpolationModeDefaultsKey)
       .flatMap(ImageInterpolationMode.init(rawValue:)) ?? .smooth
-    let loadingGovernor = ImageResourceGovernor(mode: loadingMode)
+    let loadingGovernor = resourceGovernor ?? ImageResourceGovernor(mode: loadingMode)
     self.loadingGovernor = loadingGovernor
     folderComparison = FolderComparisonStore(defaults: defaults, photoMarks: photoMarks,
       loadingGovernor: loadingGovernor, queryReusePool: queryReusePool, queryExecutor: queryExecutor)
@@ -511,6 +554,12 @@ final class AppStore: ObservableObject {
     let selected = visibleAssets(matching: selectedURLs)
     cachedSelectedAssets = selected
     return selected
+  }
+
+  var showsOverviewSelectionActions: Bool {
+    // Marquee selection changes continuously. Keep the footer at its starting
+    // height until mouse-up so its appearance cannot resize/cancel the drag.
+    presentationMode == .overview && (overviewSelectionSession?.baseline.count ?? selectedURLs.count) > 1
   }
 
   var canViewSelectedFiles: Bool {
@@ -677,7 +726,7 @@ final class AppStore: ObservableObject {
     return mapAssetURLIndex!.assets(matching: urls, in: mapAssets)
   }
 
-  var isBatchBusy: Bool { isRenaming || isBatchExporting || isManagingFiles }
+  var isBatchBusy: Bool { isRenaming || isBatchExporting || isManagingFiles || isPreparingTrash }
 
   var canStartBatchOperation: Bool {
     canStartBatchOperation(urls: nil)
@@ -832,11 +881,38 @@ final class AppStore: ObservableObject {
     preferences.set(data, forKey: "ImageViewer.Watermark.v1")
   }
 
-  func shareSelectedFiles(urls: Set<URL>? = nil) {
-    guard canStartBatchOperation(urls: urls) else { return }
+  /// Capture file identities before presenting a native menu. Selection can
+  /// change while it is open; the sharing service retains this immutable list.
+  func prepareFileSharing(urls: Set<URL>? = nil) -> [ImageAsset]? {
+    guard !showsHome, canStartBatchOperation(urls: urls) else { return nil }
     pauseSlideshow()
-    let targets = batchTargets(urls: urls)
-    FileSharingService.shared.share(urls: targets.map(\.url), retaining: targets)
+    return batchTargets(urls: urls)
+  }
+
+  func shareSelectedFiles(urls: Set<URL>? = nil, from anchor: NSView? = nil) {
+    guard let targets = prepareFileSharing(urls: urls) else { return }
+    FileSharingService.shared.share(urls: targets.map(\.url), retaining: targets, from: anchor)
+  }
+
+  func openSelectedFilesWithApplication(urls: Set<URL>? = nil) {
+    guard let targets = prepareFileSharing(urls: urls) else { return }
+    FileSharingService.shared.chooseApplication(urls: targets.map(\.url), retaining: targets)
+  }
+
+  var canConvertSelectedMotionMedia: Bool {
+    // Motion tools operate on one file. Never substitute the keyboard-focused
+    // file for an unrelated single selection or a mixed multi-selection.
+    selectedAssets.count == 1 && selectedAssets.first?.id == currentAsset?.id && canOpenMotionMedia
+  }
+
+  var canPresentMediaConversion: Bool {
+    !showsHome && !isVideoFullScreenPresented
+      && ((canExportBatchImages() && !ExportFormat.available.isEmpty) || canConvertSelectedMotionMedia)
+  }
+
+  func presentSelectedMotionConversion() {
+    guard canConvertSelectedMotionMedia else { return }
+    presentMotionMedia(selectedAssets.first)
   }
 
   func canPerformFileOperation(_ operation: BatchFileOperation, urls: Set<URL>? = nil) -> Bool {
@@ -851,17 +927,68 @@ final class AppStore: ObservableObject {
   func presentFileOperation(_ operation: BatchFileOperation, urls: Set<URL>? = nil) {
     guard canPerformFileOperation(operation, urls: urls) else { return }
     let targets = urls.map { visibleAssets(matching: $0) } ?? selectedAssets
-    fileOperationRequest = BatchFileOperationRequest(operation: operation, assets: targets)
-    explicitBatchAssets = targets
-    batchSheet = .fileOperation
+    let request = BatchFileOperationRequest(operation: operation, assets: targets)
     videoGridPlayback.pauseAll()
     overviewMediaPreview.setEnabled(false)
+    if operation == .trash, deletionSession.skipsConfirmation {
+      startTrash(request)
+    } else {
+      fileOperationRequest = request
+      explicitBatchAssets = targets
+      batchSheet = .fileOperation
+    }
   }
+
+  /// Suppression is committed only by this affirmative action, never by Cancel.
+  func confirmTrash(requestID: UUID, skipFurtherConfirmations: Bool) {
+    guard batchSheet == .fileOperation, !isBatchBusy,
+      let request = fileOperationRequest, request.id == requestID,
+      request.operation == .trash else { return }
+    if skipFurtherConfirmations { deletionSession.skipForThisRun() }
+    batchSheet = nil
+    startTrash(request)
+  }
+
+  private func startTrash(_ request: BatchFileOperationRequest) {
+    guard !isBatchBusy, request.operation == .trash else { return }
+    pauseSlideshow()
+    isPreparingTrash = true
+    trashOperationTask = Task {
+      defer { isPreparingTrash = false; trashOperationTask = nil }
+      do {
+        let plan = try await Task.detached(priority: .userInitiated) {
+          try BatchFileOperationPlanner.plan(assets: request.assets, operation: .trash)
+        }.value
+        // No suspension between releasing the planning reservation and acquiring
+        // executeFileOperation's reservation. Repeated Delete cannot overlap I/O.
+        isPreparingTrash = false
+        let result = await executeFileOperation(plan, request: request)
+        if !result.failures.isEmpty {
+          let summary = FileOperationsL10n.format("result.summary", result.completed.count, result.failures.count)
+          let failures = result.failures.prefix(5).map { "\($0.sourceURL.lastPathComponent): \($0.message)" }
+          let message = ([summary] + failures).joined(separator: "\n")
+          alert = ViewerAlert(title: FileOperationsL10n.text("trash.title"),
+            message: alert.map { $0.message + "\n" + message } ?? message)
+        }
+      } catch {
+        show(error: error, title: FileOperationsL10n.text("error.title"))
+      }
+    }
+  }
+
+  func waitForTrashOperation() async { await trashOperationTask?.value }
 
   func performFileOperation(_ plan: BatchFileOperationPlan,
     progress: @escaping @Sendable (Int, Int) -> Void = { _, _ in }) async -> BatchFileOperationResult {
+    await executeFileOperation(plan, request: batchSheet == .fileOperation ? fileOperationRequest : nil,
+      progress: progress)
+  }
+
+  private func executeFileOperation(_ plan: BatchFileOperationPlan,
+    request: BatchFileOperationRequest?,
+    progress: @escaping @Sendable (Int, Int) -> Void = { _, _ in }) async -> BatchFileOperationResult {
     let sources = Set(plan.entries.map { $0.sourceURL.standardizedFileURL })
-    guard !isBatchBusy, batchSheet == .fileOperation, let request = fileOperationRequest,
+    guard !isBatchBusy, let request,
       request.operation == plan.operation,
       sources == Set(request.assets.map { $0.url.standardizedFileURL }),
       sources.count == plan.entries.count,
@@ -917,7 +1044,9 @@ final class AppStore: ObservableObject {
         sourceAssets: sourceAssets, canonicalURLs: canonicalURLs,
         canonicalLocations: canonicalLocations, recentIDs: recentIDs)
     }.value
-    showStatus(FileOperationsL10n.format("status.completed", result.completed.count, result.failures.count))
+    if plan.operation != .trash {
+      showStatus(FileOperationsL10n.format("status.completed", result.completed.count, result.failures.count))
+    }
     if preservesClassifications, !photoMarks.isReady {
       show(error: PhotoMarkPersistenceError(message: photoMarks.errorMessage ?? PhotoMarkL10n.text("storage.error")),
         title: PhotoMarkL10n.text("storage.error"))
@@ -983,8 +1112,13 @@ final class AppStore: ObservableObject {
       viewerPresentedAssets.removeAll()
       aiUpscaling.prepare(sourceURL: nil)
       videoGridPlayback.reset()
-      await pipeline.purgeCaches()
-      await thumbnailPipeline.purgeCache()
+      // Trash removes these assets from every collection. Keep unrelated decoded
+      // images for the next file and return navigation; caches remain bounded and
+      // source-version validation still rejects missing/replaced files.
+      if request.operation != .trash {
+        await pipeline.purgeCaches()
+        await thumbnailPipeline.purgeCache()
+      }
     } else if let folder = currentFolderURL {
       // A same-folder copy is immediately available, with the current filters
       // applied. Copying elsewhere leaves the source collection untouched.
@@ -1208,7 +1342,7 @@ final class AppStore: ObservableObject {
     pauseSlideshow()
     presentationMode = .viewer
     showsHome = false
-    resetLibraryQuery()
+    resetLibraryQuery(rememberForFolder: false)
     isPhotoMarking = false
     showsPhotoMarkEditor = false
     showsPhotoMarkTrackingReport = false
@@ -1335,6 +1469,19 @@ final class AppStore: ObservableObject {
 
   func setFitToWindow() {
     setScaleMode(.fit)
+  }
+
+  @discardableResult
+  func fitViewerImageWithSmartMagnify() -> Bool {
+    guard !showsHome, !isVideoFullScreenPresented, presentationMode == .viewer,
+      !isEditingViewerFrames, let asset = currentAsset,
+      canStartBatchOperation(urls: [asset.url]) else { return false }
+    let displayedAssets = isFocusMode ? [asset] : visibleAssets
+    guard displayedAssets.contains(where: { !$0.isPlaybackMedia }),
+      baseScaleMode != .fit || zoom != 1 || panOffset != .zero else { return false }
+    pauseSlideshow()
+    setFitToWindow()
+    return true
   }
 
   func setActualPixels() {
@@ -1465,6 +1612,24 @@ final class AppStore: ObservableObject {
   func returnToOverview() {
     isFocusMode = false
     presentationMode = .overview
+  }
+
+  var canShowViewerInformationWithSwipe: Bool {
+    guard !showsHome, !isFocusMode, !isVideoFullScreenPresented,
+      presentationMode == .viewer, imagesPerPage == 1, let asset = currentAsset else { return false }
+    return canStartBatchOperation(urls: [asset.url])
+  }
+
+  func showViewerInformationWithSwipe() {
+    guard canShowViewerInformationWithSwipe, inspectorPanel != .information else { return }
+    toggleInspector(.information)
+  }
+
+  @discardableResult
+  func hideViewerInformationWithSwipe() -> Bool {
+    guard canShowViewerInformationWithSwipe, inspectorPanel == .information else { return false }
+    toggleInspector(.information)
+    return true
   }
 
   func toggleInspector(_ panel: InspectorPanel) {
@@ -1638,8 +1803,37 @@ final class AppStore: ObservableObject {
       && allowsVideoPlayback && currentAsset?.isPlaybackMedia == true
   }
 
+  var canOpenOverviewFile: Bool {
+    presentationMode == .overview && currentAsset != nil && overviewSelectionSession == nil
+      && allowsVideoPlayback
+  }
+
+  var canHandleViewerSpaceTap: Bool {
+    canOpenOverviewFile || canToggleViewerMediaPlayback || canToggleImageFocus
+  }
+
+  /// Opening from the overview keeps the complete sorted/filtered collection.
+  /// No collection replacement, directory reread or eager media decode is needed.
+  func openOverviewFile(url: URL? = nil, inFocusMode: Bool = false) {
+    guard canOpenOverviewFile else { return }
+    if let url, !selectOverviewCard(url: url, modifiers: []) { return }
+    pauseSlideshow()
+    setComparisonLayout(.off)
+    setImagesPerPage(1)
+    pageStartIndex = currentIndex
+    resetViewport()
+    presentationMode = .viewer
+    isFocusMode = inFocusMode
+  }
+
+  func handleOverviewDoubleClick(url: URL) {
+    openOverviewFile(url: url, inFocusMode: overviewDoubleClickAction == .focus)
+  }
+
   func handleViewerSpaceTap() {
-    if canToggleViewerMediaPlayback, let asset = currentAsset {
+    if presentationMode == .overview {
+      openOverviewFile()
+    } else if canToggleViewerMediaPlayback, let asset = currentAsset {
       let wasSlideshowPlaying = isSlideshowPlaying
       pauseSlideshow()
       videoGridPlayback.updateVisibleAssets(visibleAssets, singleAutoplay: automaticallyPlaysSingleMedia)
@@ -1970,8 +2164,10 @@ final class AppStore: ObservableObject {
     }
   }
 
-  func exportCurrentImage() {
-    guard let asset = currentAsset, !asset.isPlaybackMedia, motionMediaAsset == nil, batchSheet == nil, !isBatchBusy, !isSavingMetadata,
+  func exportCurrentImage() { exportImage(currentAsset) }
+
+  private func exportImage(_ target: ImageAsset?) {
+    guard let asset = target, !asset.isPlaybackMedia, motionMediaAsset == nil, batchSheet == nil, !isBatchBusy, !isSavingMetadata,
       !isExporting else { return }
     pauseSlideshow()
 
@@ -2059,9 +2255,42 @@ final class AppStore: ObservableObject {
 
   var hasLibraryQuery: Bool { libraryQuery != LibraryQuery() || photoMarkFilter.isActive }
 
-  func resetLibraryQuery() {
+  func resetLibraryQuery(rememberForFolder: Bool = true) {
+    let wasApplying = isApplyingSession
+    if !rememberForFolder { isApplyingSession = true }
     photoMarkFilter = PhotoMarkFilter()
     libraryQuery = LibraryQuery()
+    isApplyingSession = wasApplying
+  }
+
+  private func restoreFolderPreferences(_ folder: URL?, includesFilters: Bool = true,
+    preservingChangesFrom startingQuery: LibraryQuery? = nil, startingMarks: PhotoMarkFilter? = nil) {
+    guard let folder else { return }
+    let saved = folderViewPreferences.load(folder)
+    var query = libraryQuery
+    query.sort = saved.query.sort
+    query.formats = includesFilters && restoresFolderFormats ? saved.query.formats : []
+    query.fileExtensions = includesFilters && restoresFolderFormats ? saved.query.fileExtensions : []
+    query.mediaKind = includesFilters && restoresFolderFormats ? saved.query.mediaKind : .all
+    query.searchFilters = includesFilters && restoresFolderSearch ? saved.query.searchFilters : LibrarySearchFilters()
+    query.geographicSelection = nil
+    // Choices made while a slow folder scan was running outrank the saved view.
+    if let startingQuery {
+      if startingQuery.sort != libraryQuery.sort { query.sort = libraryQuery.sort }
+      if startingQuery.formats != libraryQuery.formats || startingQuery.fileExtensions != libraryQuery.fileExtensions
+        || startingQuery.mediaKind != libraryQuery.mediaKind {
+        query.formats = libraryQuery.formats
+        query.fileExtensions = libraryQuery.fileExtensions
+        query.mediaKind = libraryQuery.mediaKind
+      }
+      if startingQuery.searchFilters != libraryQuery.searchFilters { query.searchFilters = libraryQuery.searchFilters }
+    }
+    let marks = startingMarks.map { $0 != photoMarkFilter } == true ? photoMarkFilter
+      : includesFilters && restoresFolderMarks ? saved.marks : PhotoMarkFilter()
+    isApplyingSession = true
+    libraryQuery = query
+    photoMarkFilter = marks
+    isApplyingSession = false
   }
 
   private func cancelQuery() {
@@ -2262,6 +2491,7 @@ final class AppStore: ObservableObject {
         let nextAnchor = assets.firstIndex { retainedSelection.contains($0.url) }
         if selectionAnchor != nextAnchor { selectionAnchor = nextAnchor }
         if currentAsset?.sessionID != oldID { resetViewport() }
+        overviewSortRevealRevision = librarySortRevision
         isFiltering = false
         QueryPerformanceTrace.record("store.restore_selection", since: selectionStarted, count: assets.count, synchronous: true)
         let metadataRefreshStarted = QueryPerformanceTrace.start()
@@ -2386,7 +2616,7 @@ final class AppStore: ObservableObject {
     isFocusMode = false
     isPhotoMarking = false
     presentationMode = .viewer
-    resetLibraryQuery()
+    resetLibraryQuery(rememberForFolder: false)
   }
 
   func openRecentFolder(_ folder: RecentFolder) async {
@@ -2395,6 +2625,7 @@ final class AppStore: ObservableObject {
     cancelQuery()
     cancelLibraryLoad()
     let generation = loadGeneration
+    let previousQuery = libraryQuery, previousMarks = photoMarkFilter
     isLoading = true
     pauseSlideshow()
     do {
@@ -2419,22 +2650,28 @@ final class AppStore: ObservableObject {
       libraryQuery = LibraryQuery()
       photoMarkFilter = PhotoMarkFilter()
       isApplyingSession = false
+      restoreFolderPreferences(opened.folderURL)
+      let result = try await queryLoadedCollection(opened.assets) { libraryQuery }
+      guard loadGeneration == generation, !Task.isCancelled else { return }
       isPhotoMarking = false
       isFocusMode = false
       discardSelectionViewingForNewSource()
       libraryAccess = [access] + opened.access
       sourceLocations = [SessionLocation(url: url)]
       currentFolderURL = opened.folderURL?.standardizedFileURL
-      allAssets = opened.assets
-      let visible = opened.assets.filter { showsVideos || !$0.isPlaybackMedia }
-      mapAssets = visible
-      applyLoadedAssets(visible, focusing: target?.url)
+      allAssets = result.result.all
+      mapAssets = result.result.map
+      applyLoadedAssets(result.result.visible, focusing: target?.url)
       showsHome = false
       if folder.id != url.absoluteString { removeRecentFolder(folder.id) }
       recentPhotos.recordFolder(url: url, isArchive: folder.isArchive)
       pruneRecentPreviewTasks()
     } catch {
       guard loadGeneration == generation else { return }
+      isApplyingSession = true
+      libraryQuery = previousQuery
+      photoMarkFilter = previousMarks
+      isApplyingSession = false
       isLoading = false
       if error is CancellationError { return }
       alert = ViewerAlert(title: L10n.text("home.folder.failed"),
@@ -2448,6 +2685,7 @@ final class AppStore: ObservableObject {
     cancelQuery()
     cancelLibraryLoad()
     let generation = loadGeneration
+    let previousQuery = libraryQuery, previousMarks = photoMarkFilter
     isLoading = true
     pauseSlideshow()
     do {
@@ -2464,21 +2702,27 @@ final class AppStore: ObservableObject {
       libraryQuery = LibraryQuery()
       photoMarkFilter = PhotoMarkFilter()
       isApplyingSession = false
+      restoreFolderPreferences(opened.folderURL, includesFilters: false)
+      let result = try await queryLoadedCollection(opened.assets) { libraryQuery }
+      guard loadGeneration == generation, !Task.isCancelled else { return }
       isPhotoMarking = false
       isFocusMode = false
       discardSelectionViewingForNewSource()
       libraryAccess = opened.access
       sourceLocations = [SessionLocation(url: url)]
       currentFolderURL = opened.folderURL?.standardizedFileURL
-      allAssets = opened.assets
-      let visible = opened.assets.filter { showsVideos || !$0.isPlaybackMedia }
-      mapAssets = visible
-      applyLoadedAssets(visible, focusing: target.url)
+      allAssets = result.result.all
+      mapAssets = result.result.map
+      applyLoadedAssets(result.result.visible, focusing: target.url)
       showsHome = false
       if target.sessionID != photo.id { removeRecentPhoto(photo.id) }
       recordRecentFolders(opened: opened, sourceURLs: [url])
     } catch {
       guard loadGeneration == generation else { return }
+      isApplyingSession = true
+      libraryQuery = previousQuery
+      photoMarkFilter = previousMarks
+      isApplyingSession = false
       isLoading = false
       if error is CancellationError { return }
       alert = ViewerAlert(title: L10n.text("home.open.failed"),
@@ -2811,6 +3055,7 @@ final class AppStore: ObservableObject {
     if libraryQuery.geographicSelection != nil { libraryQuery.geographicSelection = nil }
     prefetchTask?.cancel()
     metadataTask?.cancel()
+    let previousQuery = libraryQuery, previousMarks = photoMarkFilter
     let destinationMode: PresentationMode = fromTree
       && [.overview, .map].contains(presentationMode) ? presentationMode : .viewer
 
@@ -2819,6 +3064,8 @@ final class AppStore: ObservableObject {
         let opened = try await library.open(urls: urls, allowsEmptyFolder: fromTree, includesVideos: true)
         try Task.checkCancellation()
         guard let self, self.loadGeneration == generation else { return }
+        self.restoreFolderPreferences(opened.folderURL, includesFilters: opened.focusedURL == nil,
+          preservingChangesFrom: previousQuery, startingMarks: previousMarks)
         let latest = try await self.queryLoadedCollection(opened.assets) { self.libraryQuery }
         let queried = latest.result
         try Task.checkCancellation()
@@ -2835,6 +3082,10 @@ final class AppStore: ObservableObject {
         // 사용자가 다른 폴더를 열었을 때 이전 스캔의 결과는 조용히 폐기합니다.
       } catch {
         guard !Task.isCancelled, let self, self.loadGeneration == generation else { return }
+        self.isApplyingSession = true
+        self.libraryQuery = previousQuery
+        self.photoMarkFilter = previousMarks
+        self.isApplyingSession = false
         self.isLoading = false
         if !self.hasLoadedWorkspace { self.showsHome = true }
         self.show(error: error, title: L10n.text("이미지를 열 수 없음"))

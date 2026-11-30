@@ -34,3 +34,16 @@
 "clear" = "Сбросить фильтры";
 "cancel" = "Отмена";
 "apply" = "Применить";
+
+/* Per-folder collection preferences */
+"folderMemory.title" = "Запоминать вид каждой папки";
+"folderMemory.help" = "Порядок сортировки всегда сохраняется для каждой папки. При повторном открытии включённые фильтры восстанавливаются, а отключённые сбрасываются.";
+"folderMemory.formats" = "Восстанавливать фильтры формата";
+"folderMemory.search" = "Восстанавливать расширенный поиск";
+"folderMemory.marks" = "Восстанавливать фильтры классификации";
+
+/* Overview file activation */
+"overview.open.setting" = "Действие двойного щелчка";
+"overview.open.viewer" = "Открыть в просмотрщике";
+"overview.open.focus" = "Открыть в режиме фокуса";
+"overview.open.spaceHelp" = "Пробел всегда открывает активный файл в режиме просмотра одного элемента.";

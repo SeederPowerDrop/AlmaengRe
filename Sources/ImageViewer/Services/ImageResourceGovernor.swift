@@ -55,6 +55,9 @@ actor ImageResourceGovernor {
 
   private var mode: ImageLoadingMode
   private var snapshot: ImageResourceSnapshot
+  // At most five tiny values. Invalidate synchronously before an actor hop so a
+  // mode/pressure change cannot admit work using a stale policy calculation.
+  private var limitsByStorage: [ImageStorageKind: ImageResourceLimits] = [:]
   private let classifier: ImageStorageClassifier
   private let storageOverride: ImageStorageKind?
   private let storageResolver: (@Sendable (URL) async -> ImageStorageKind)?
@@ -90,6 +93,7 @@ actor ImageResourceGovernor {
   func setMode(_ mode: ImageLoadingMode) async {
     guard self.mode != mode else { return }
     self.mode = mode
+    limitsByStorage.removeAll(keepingCapacity: true)
     resourceRevision &+= 1
     await refreshScheduling()
     await notifyCacheClients()
@@ -98,6 +102,7 @@ actor ImageResourceGovernor {
   func update(_ snapshot: ImageResourceSnapshot) async {
     guard self.snapshot != snapshot else { return }
     self.snapshot = snapshot
+    limitsByStorage.removeAll(keepingCapacity: true)
     resourceRevision &+= 1
     await refreshScheduling()
     await notifyCacheClients()
@@ -212,10 +217,12 @@ actor ImageResourceGovernor {
   }
 
   private func limits(for storage: ImageStorageKind) -> ImageResourceLimits {
+    if let cached = limitsByStorage[storage] { return cached }
     var limits = AdaptiveLoadingPolicy.limits(mode: mode, snapshot: snapshot, storage: storage)
     if let maximumConcurrentLoadsOverride {
       limits.totalConcurrentLoads = min(limits.totalConcurrentLoads, max(1, maximumConcurrentLoadsOverride))
     }
+    limitsByStorage[storage] = limits
     return limits
   }
 

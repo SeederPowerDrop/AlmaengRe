@@ -34,3 +34,16 @@
 "clear" = "清除条件";
 "cancel" = "取消";
 "apply" = "应用";
+
+/* Per-folder collection preferences */
+"folderMemory.title" = "记住每个文件夹的视图";
+"folderMemory.help" = "始终记住每个文件夹的排序。重新打开文件夹时，已启用的筛选器会恢复上次的值，未启用的筛选器会清除。";
+"folderMemory.formats" = "恢复格式筛选";
+"folderMemory.search" = "恢复高级搜索条件";
+"folderMemory.marks" = "恢复分类筛选";
+
+/* Overview file activation */
+"overview.open.setting" = "双击操作";
+"overview.open.viewer" = "在查看器中打开";
+"overview.open.focus" = "在专注视图中打开";
+"overview.open.spaceHelp" = "空格键始终在查看器的单项视图中打开当前选中的文件。";

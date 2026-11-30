@@ -34,3 +34,16 @@
 "clear" = "Clear filters";
 "cancel" = "Cancel";
 "apply" = "Apply";
+
+/* Per-folder collection preferences */
+"folderMemory.title" = "Remember folder views";
+"folderMemory.help" = "Sort order is always remembered per folder. Enabled filters restore their last values when reopening a folder; disabled filters open cleared.";
+"folderMemory.formats" = "Restore format filters";
+"folderMemory.search" = "Restore advanced search";
+"folderMemory.marks" = "Restore classification filters";
+
+/* Overview file activation */
+"overview.open.setting" = "Double-click action";
+"overview.open.viewer" = "Open in viewer";
+"overview.open.focus" = "Open in focus view";
+"overview.open.spaceHelp" = "Space always opens the focused file in the single-item viewer.";

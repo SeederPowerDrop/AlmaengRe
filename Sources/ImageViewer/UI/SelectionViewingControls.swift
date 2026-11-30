@@ -1,60 +1,33 @@
 import SwiftUI
 
-/// A temporary view of the existing selection. It does not create a new source.
-struct SelectionViewingEntryBar: View {
+/// A single contextual action group; an empty stack keeps the footer slider's
+/// structural identity stable as selection crosses the two-file threshold.
+struct OverviewSelectionActions: View {
   @ObservedObject var store: AppStore
 
   var body: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: 12) {
-        title
-        Spacer(minLength: 8)
-        actions
+    VStack(alignment: .leading, spacing: 0) {
+      if store.showsOverviewSelectionActions {
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 12) {
+            BatchActionsMenu(store: store)
+            BatchQuickActionsView(store: store)
+          }
+          HStack(spacing: 8) {
+            BatchActionsMenu(store: store, compact: true)
+            BatchQuickActionsView(store: store, layout: .icons)
+          }
+          VStack(alignment: .leading, spacing: 6) {
+            BatchActionsMenu(store: store)
+            ViewThatFits(in: .horizontal) {
+              BatchQuickActionsView(store: store, layout: .icons)
+              BatchQuickActionsView(store: store, layout: .twoRows)
+            }
+          }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("overview.selectionActions")
       }
-      VStack(alignment: .leading, spacing: 8) {
-        title
-        actions
-      }
-    }
-    .font(ViewerUIMetrics.font(size: 12))
-    .controlSize(.small)
-    .viewerPadding(.horizontal, 12)
-    .viewerPadding(.vertical, 8)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(ViewerTheme.panelGradient)
-    .help(BatchActionsL10n.text("selection.view.help"))
-  }
-
-  private var title: some View {
-    Text(BatchActionsL10n.text("selection.view.title"))
-      .foregroundStyle(.secondary)
-      .fixedSize(horizontal: false, vertical: true)
-  }
-
-  private var actions: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: 8) {
-        singleButton
-        multipleButton
-      }
-      .fixedSize(horizontal: true, vertical: false)
-      VStack(alignment: .leading, spacing: 8) {
-        singleButton
-        multipleButton
-      }
-    }
-    .buttonStyle(ViewerActionButtonStyle())
-    .disabled(!store.canViewSelectedFiles)
-  }
-
-  private var singleButton: some View {
-    Button { store.viewSelectedFiles() } label: {
-      Label(BatchActionsL10n.text("selection.view.single"), systemImage: "rectangle")
-    }
-  }
-  private var multipleButton: some View {
-    Button { store.viewSelectedFiles(together: true) } label: {
-      Label(BatchActionsL10n.text("selection.view.multiple"), systemImage: "square.grid.2x2")
     }
   }
 }
@@ -100,14 +73,9 @@ struct SelectionViewingBanner: View {
 struct SelectionViewingMenuItems: View {
   @ObservedObject var store: AppStore
   var body: some View {
-    Menu(BatchActionsL10n.text("selection.view.title")) {
-      Button { store.viewSelectedFiles() } label: {
-        Label(BatchActionsL10n.text("selection.view.single"), systemImage: "rectangle")
-      }
-      Button { store.viewSelectedFiles(together: true) } label: {
-        Label(BatchActionsL10n.text("selection.view.multiple"), systemImage: "square.grid.2x2")
-      }
+    Button { store.viewSelectedFiles(together: true) } label: {
+      Label(BatchActionsL10n.text("selection.view.multiple"), systemImage: "square.grid.2x2")
     }
-    .disabled(!store.canViewSelectedFiles)
+    .disabled(!store.canViewSelectedFiles || !store.showsOverviewSelectionActions)
   }
 }

@@ -6,6 +6,83 @@ import UniformTypeIdentifiers
 @testable import ImageViewer
 
 struct ImagePipelineLoadingTests {
+  @Test("일반 캐시 축소는 최근 HDR 픽셀을 예산 안에 남기고 심각한 압박은 전부 회수한다",
+    arguments: [false, true])
+  func contractionRetainsRecentFrames(pressureWarning: Bool) async throws {
+    let normal = ImageResourceSnapshot(physicalMemory: 24 << 30,
+      activeProcessorCount: 8, appleSilicon: true)
+    let governor = ImageResourceGovernor(snapshot: normal, storageOverride: .internalSSD,
+      monitorsMemoryPressure: false)
+    let pipeline = ImagePipeline(governor: governor, reusesDecodedInputs: false)
+    var urls: [URL] = []
+    var frames: [RenderedFrame] = []
+    var edited = ImageAdjustments.identity
+    edited.exposure = 0.1
+    defer { for url in urls { try? FileManager.default.removeItem(at: url) } }
+    // Six 6 MiB HDR frames exceed the contracted 32 MiB budget.
+    for _ in 0..<6 {
+      let url = temporaryURL(); urls.append(url)
+      try writePNG(url: url, width: 1024, height: 768)
+      let frame = try await pipeline.renderFrame(url: url, maxPixelSize: 1024,
+        adjustments: edited, prefersHDR: true)
+      #expect(frame.image.bitsPerComponent == 16)
+      frames.append(frame)
+    }
+    let originalLimit = await pipeline.cacheSnapshot().byteLimit
+    var contracted = normal
+    if pressureWarning { contracted.memoryPressure = .warning }
+    else { contracted.isAppActive = false }
+    await governor.update(contracted)
+    let smaller = await pipeline.cacheSnapshot()
+    #expect(smaller.byteLimit == originalLimit / 4)
+    #expect(smaller.byteCount > 0 && smaller.byteCount <= smaller.byteLimit)
+    #expect(smaller.entryCount == 5)
+    await governor.update(normal)
+    let recent = try await pipeline.renderFrame(url: urls[5], maxPixelSize: 1024,
+      adjustments: edited, prefersHDR: true)
+    #expect(recent.image === frames[5].image)
+    // Invalidation on disk must still override a retained bitmap.
+    try writePNG(url: urls[5], width: 80, height: 40)
+    let replaced = try await pipeline.renderFrame(url: urls[5], maxPixelSize: 1024,
+      adjustments: edited, prefersHDR: true)
+    #expect(replaced.image !== frames[5].image && replaced.image.width == 80)
+    contracted.memoryPressure = .critical
+    await governor.update(contracted)
+    #expect(await pipeline.cacheSnapshot().byteLimit == 0)
+    #expect(await pipeline.cacheSnapshot().byteCount == 0)
+    await governor.update(normal)
+    let fresh = try await pipeline.renderFrame(url: urls[4], maxPixelSize: 1024,
+      adjustments: edited, prefersHDR: true)
+    #expect(fresh.image !== frames[4].image)
+  }
+
+  @Test("한 장 RAW 완성 프레임과 편집 입력은 같은 총예산을 나누어 쓴다")
+  func singleRAWCacheBudgetReturnsToEditing() async throws {
+    let gib: UInt64 = 1024 * 1024 * 1024
+    let governor = ImageResourceGovernor(mode: .comfortable,
+      snapshot: ImageResourceSnapshot(physicalMemory: 24 * gib, activeProcessorCount: 8,
+        appleSilicon: true), storageOverride: .internalSSD, monitorsMemoryPressure: false)
+    let pipeline = ImagePipeline(governor: governor)
+    let url = temporaryURL()
+    defer { try? FileManager.default.removeItem(at: url) }
+    try writePNG(url: url, width: 64, height: 64)
+    // Register and apply the governor's actual allowance.
+    _ = try await pipeline.renderFrame(url: url, maxPixelSize: 256,
+      adjustments: .identity, prefersHDR: true)
+    let total = await pipeline.cacheSnapshot().byteLimit
+    #expect(total == 128 * ImageLoadingPolicy.mebibyte)
+    await pipeline.setViewerVisibleItemCount(1, prefersUneditedRAWFrames: true)
+    #expect(await pipeline.decodeReuseSnapshot().cache.byteLimit == 0)
+    #expect(await pipeline.cacheSnapshot().byteLimit == total)
+    await pipeline.setViewerVisibleItemCount(1)
+    #expect(await pipeline.decodeReuseSnapshot().cache.byteLimit == 64 * ImageLoadingPolicy.mebibyte)
+    #expect(await pipeline.cacheSnapshot().byteLimit == total)
+    // Comparisons retain working inputs even if one pane is an unedited RAW.
+    await pipeline.setViewerVisibleItemCount(2, prefersUneditedRAWFrames: true)
+    #expect(await pipeline.decodeReuseSnapshot().cache.byteLimit == 64 * ImageLoadingPolicy.mebibyte)
+    #expect(await pipeline.cacheSnapshot().byteLimit == total)
+  }
+
   private actor FirstStorageLookupGate {
     private var count = 0
     private var blocked: CheckedContinuation<Void, Never>?

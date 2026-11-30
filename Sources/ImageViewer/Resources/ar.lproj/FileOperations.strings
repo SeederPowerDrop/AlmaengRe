@@ -11,7 +11,7 @@
 "destination.none" = "اختر المجلد الذي تريد نسخ الملفات أو نقلها إليه.";
 "preview.title" = "معاينة العملية";
 "preview.source" = "الملف الأصلي";
-"preview.destination" = "الاسم في الوجهة";
+"preview.destination" = "الاسم الجديد";
 "copy.help" = "ينسخ الملفات الأصلية المحددة دون تغييرها. إذا كان الاسم موجودًا، يُضاف رقم إلى نهايته.";
 "move.help" = "ينقل الملفات الأصلية المحددة إلى مجلد الوجهة. إذا كان الاسم موجودًا، يُضاف رقم إلى نهايته.";
 "trash.help" = "ينقل الملفات المحددة إلى سلة المهملات على Mac. يمكنك استعادتها من سلة المهملات.";
@@ -41,3 +41,27 @@
 "status.completed" = "اكتمل: %d · فشل: %d";
 "status.cancelled" = "أُلغيت العملية. تبقى عمليات الملفات المكتملة كما هي.";
 "result.remaining" = "ملفات لم تتم معالجتها: %d";
+
+"trash.confirm" = "هل تريد نقل الملفات المحددة وعددها %d إلى سلة المهملات؟";
+"trash.skipThisRun" = "عدم السؤال مجددًا خلال جلسة التطبيق الحالية";
+"trash.skipThisRun.help" = "سيُطلب تأكيد الحذف مجددًا بعد إنهاء AlmaengRe وفتحه من جديد.";
+
+"preview.view" = "العرض";
+"preview.gallery" = "المعرض";
+"preview.list" = "قائمة";
+"preview.details" = "التفاصيل";
+"preview.sort" = "الترتيب";
+"preview.name" = "الاسم";
+"preview.modified" = "تاريخ التعديل";
+"preview.created" = "تاريخ الإنشاء";
+"preview.size" = "الحجم";
+"preview.kind" = "النوع";
+"preview.ascending" = "تصاعدي";
+"preview.descending" = "تنازلي";
+"preview.information" = "معلومات الملف المحدد";
+"preview.dimensions" = "أبعاد الصورة";
+"preview.captured" = "تاريخ الالتقاط";
+"preview.camera" = "الكاميرا";
+"preview.lens" = "العدسة";
+"preview.metadataUnavailable" = "تعذرت قراءة المعلومات الإضافية.";
+"preview.path" = "موقع الملف";

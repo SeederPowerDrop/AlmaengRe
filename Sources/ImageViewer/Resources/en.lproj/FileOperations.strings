@@ -11,7 +11,7 @@
 "destination.none" = "Choose a folder to copy or move the files to.";
 "preview.title" = "Preview";
 "preview.source" = "Source File";
-"preview.destination" = "Destination Name";
+"preview.destination" = "Resulting Name";
 "copy.help" = "Copies the selected original files unchanged. If a name already exists, a numbered suffix is added.";
 "move.help" = "Moves the selected original files to the destination folder. If a name already exists, a numbered suffix is added.";
 "trash.help" = "Moves the selected files to your Mac’s Trash. You can restore them from Trash.";
@@ -41,3 +41,27 @@
 "status.completed" = "%d completed · %d failed";
 "status.cancelled" = "Operation cancelled. Completed file operations are kept.";
 "result.remaining" = "%d files not processed";
+
+"trash.confirm" = "Move %d selected files to Trash?";
+"trash.skipThisRun" = "Do not ask again during this app session";
+"trash.skipThisRun.help" = "Deletion confirmation returns when you quit and reopen AlmaengRe.";
+
+"preview.view" = "View";
+"preview.gallery" = "Gallery";
+"preview.list" = "List";
+"preview.details" = "Details";
+"preview.sort" = "Sort";
+"preview.name" = "Name";
+"preview.modified" = "Modified";
+"preview.created" = "Created";
+"preview.size" = "Size";
+"preview.kind" = "Kind";
+"preview.ascending" = "Ascending";
+"preview.descending" = "Descending";
+"preview.information" = "Selected File Information";
+"preview.dimensions" = "Image Dimensions";
+"preview.captured" = "Date Taken";
+"preview.camera" = "Camera";
+"preview.lens" = "Lens";
+"preview.metadataUnavailable" = "Additional information could not be read.";
+"preview.path" = "File Location";

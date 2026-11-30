@@ -25,6 +25,25 @@ void am_query_indices_free(AmQueryIndices result);
 AmBuffer am_engine_json(const uint8_t *input, size_t len);
 AmRaster am_decode(const uint8_t *input, size_t len, uint32_t format);
 void am_buffer_free(AmBuffer buffer);
+// Allocation-free resource policy ABI. All arguments/results are passed by value.
+// Tags: mode 0 slow / 1 normal / 2 comfortable / 3 priority;
+// storage 0 unknown / 1 internal SSD / 2 external / 3 removable / 4 network.
+// Unknown tags use slow/unknown. Nonfinite CPU fraction means unavailable.
+typedef struct {
+  uint64_t physical_memory;
+  int64_t active_processor_count;
+  double cpu_busy_fraction;
+  uint32_t mode, storage, apple_silicon, is_app_active, low_power_mode;
+  int32_t thermal, memory_pressure;
+} AmResourcePolicyInput;
+typedef struct {
+  int64_t total_concurrent_loads;
+  uint64_t render_cache_bytes, thumbnail_cache_bytes;
+  int64_t prefetch_count, prefetch_delay_milliseconds, inter_load_delay_milliseconds;
+  uint32_t visible_task_priority; // 0 background / 1 utility / 2 userInitiated
+  uint32_t permits_speculation;
+} AmResourceLimits;
+AmResourceLimits am_resource_limits(AmResourcePolicyInput input);
 int64_t am_decode_concurrency(uint64_t memory, int64_t cores, bool apple);
 uint64_t am_render_cache_bytes(uint64_t memory);
 int64_t am_pixel_bucket(int64_t value);

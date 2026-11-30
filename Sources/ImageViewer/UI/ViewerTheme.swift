@@ -81,22 +81,24 @@ struct ViewerToolButtonStyle: ButtonStyle {
 /// Used sparingly for the next step in a task: opening files or viewing a map selection.
 struct ViewerActionButtonStyle: ButtonStyle {
   var prominent = false
+  var compact = false
   func makeBody(configuration: Configuration) -> some View {
-    ActionBody(configuration: configuration, prominent: prominent)
+    ActionBody(configuration: configuration, prominent: prominent, compact: compact)
   }
 
   private struct ActionBody: View {
     let configuration: Configuration
     let prominent: Bool
+    let compact: Bool
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var hovered = false
 
     var body: some View {
       configuration.label
-        .font(ViewerUIMetrics.font(size: 13, weight: .semibold))
-        .viewerPadding(.horizontal, 16)
-        .viewerFrame(minHeight: 38)
+        .font(ViewerUIMetrics.font(size: compact ? 12 : 13, weight: .semibold))
+        .viewerPadding(.horizontal, compact ? 10 : 16)
+        .viewerFrame(minHeight: compact ? 28 : 38)
         .foregroundStyle(prominent ? Color.white : Color.primary)
         .background {
           RoundedRectangle(cornerRadius: 9, style: .continuous)

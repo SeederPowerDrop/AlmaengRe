@@ -34,3 +34,16 @@
 "clear" = "条件をクリア";
 "cancel" = "キャンセル";
 "apply" = "適用";
+
+/* Per-folder collection preferences */
+"folderMemory.title" = "フォルダごとの表示を記憶";
+"folderMemory.help" = "並び順は常にフォルダごとに記憶します。有効なフィルタは再度開くと前回の値を復元し、無効なフィルタは解除して開きます。";
+"folderMemory.formats" = "形式フィルタを復元";
+"folderMemory.search" = "詳細検索条件を復元";
+"folderMemory.marks" = "分類フィルタを復元";
+
+/* Overview file activation */
+"overview.open.setting" = "ダブルクリックの動作";
+"overview.open.viewer" = "ビューアで開く";
+"overview.open.focus" = "集中表示で開く";
+"overview.open.spaceHelp" = "Spaceキーは常に選択中のファイルをビューアの1枚表示で開きます。";

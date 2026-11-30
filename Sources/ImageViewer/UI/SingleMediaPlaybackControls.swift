@@ -5,7 +5,6 @@ struct SingleMediaPlaybackControls: View {
   let asset: ImageAsset
   @Binding var autoplay: Bool
   var isEnabled = true
-  var showsShortcutHint = true
   var onSoundInteraction: () -> Void = {}
 
   private var playing: Bool { state.playingIDs.contains(asset.id) }
@@ -24,14 +23,10 @@ struct SingleMediaPlaybackControls: View {
         VStack(spacing: 8) { autoplayToggle; playbackButton; soundButton }
           .fixedSize(horizontal: true, vertical: false)
       }
-      if showsShortcutHint {
-        Text(MediaPlaybackL10n.text("single.shortcutHint"))
-        .font(ViewerUIMetrics.font(.caption)).foregroundStyle(.secondary)
-        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-      }
+
     }
     .viewerFrame(maxWidth: .infinity)
-    .viewerPadding(.horizontal, 16).viewerPadding(.vertical, 8)
+    .viewerPadding(.horizontal, 16).viewerPadding(.vertical, 5)
     .background(ViewerTheme.chromeGradient)
     .disabled(!isEnabled)
     .accessibilityIdentifier("media.single.controls")
@@ -48,10 +43,10 @@ struct SingleMediaPlaybackControls: View {
     Button { state.togglePlayback(asset.id) } label: {
       Label(MediaPlaybackL10n.text(playing ? "grid.pause" : "grid.play"),
         systemImage: playing ? "pause.fill" : "play.fill")
-        .font(ViewerUIMetrics.font(size: 14, weight: .semibold))
-        .viewerFrame(minHeight: 34).fixedSize()
+        .font(ViewerUIMetrics.font(size: 12, weight: .semibold))
+        .viewerFrame(minHeight: 24).fixedSize()
     }
-    .buttonStyle(ViewerActionButtonStyle(prominent: true))
+    .buttonStyle(ViewerActionButtonStyle(prominent: true, compact: true))
     .accessibilityIdentifier("media.single.play")
   }
 
@@ -61,10 +56,10 @@ struct SingleMediaPlaybackControls: View {
       state.cycleSound(asset.id)
     } label: {
       Label(MediaPlaybackL10n.text(soundMode.buttonTitleKey), systemImage: soundMode.symbol)
-        .font(ViewerUIMetrics.font(size: 14, weight: .semibold))
-        .viewerFrame(minHeight: 34).fixedSize()
+        .font(ViewerUIMetrics.font(size: 12, weight: .semibold))
+        .viewerFrame(minHeight: 24).fixedSize()
     }
-    .buttonStyle(ViewerActionButtonStyle(prominent: soundMode == .session))
+    .buttonStyle(ViewerActionButtonStyle(prominent: soundMode == .session, compact: true))
     .help(MediaPlaybackL10n.text("single.sound.help"))
     .accessibilityValue(MediaPlaybackL10n.text(soundMode.valueKey))
     .accessibilityAddTraits(soundMode == .session ? .isSelected : [])

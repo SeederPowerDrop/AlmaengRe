@@ -34,3 +34,16 @@
 "clear" = "Effacer les filtres";
 "cancel" = "Annuler";
 "apply" = "Appliquer";
+
+/* Per-folder collection preferences */
+"folderMemory.title" = "Mémoriser les vues par dossier";
+"folderMemory.help" = "Le tri est toujours mémorisé par dossier. À la réouverture, les filtres activés retrouvent leurs dernières valeurs ; les filtres désactivés sont effacés.";
+"folderMemory.formats" = "Restaurer les filtres de format";
+"folderMemory.search" = "Restaurer la recherche avancée";
+"folderMemory.marks" = "Restaurer les filtres de classement";
+
+/* Overview file activation */
+"overview.open.setting" = "Action du double-clic";
+"overview.open.viewer" = "Ouvrir dans le visualiseur";
+"overview.open.focus" = "Ouvrir en vue concentrée";
+"overview.open.spaceHelp" = "La barre d’espace ouvre toujours le fichier actif dans le visualiseur à un seul élément.";

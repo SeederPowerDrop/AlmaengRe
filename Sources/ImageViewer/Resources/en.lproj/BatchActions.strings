@@ -24,3 +24,22 @@
 "selection.view.active" = "Viewing %d selected files";
 "selection.view.return" = "Back to overview";
 "selection.view.help" = "Browse within the selected files. Return to keep your original selection and list position.";
+
+/* Sharing originals and exported copies */
+"share.title" = "Share files";
+"share.original" = "Share original files";
+"share.originalHelp" = "Share the original files unchanged. Export copies to include adjustments made in this app.";
+"share.system" = "macOS Share…";
+"share.airdrop" = "AirDrop…";
+"share.application" = "Open with another app…";
+"share.applicationHelp" = "Choose an app such as Lightroom to open the files. You can also drag files from Finder when needed.";
+"share.servicesHelp" = "Choose apps with sharing extensions, such as KakaoTalk, from the macOS Share menu. Destinations depend on the apps installed on this Mac and their sharing support.";
+"share.export" = "Export copies and share…";
+"share.exportHelp" = "Apply format, size and adjustments, save copies in your chosen folder, then choose a destination on the completion screen.";
+"share.photosOnly" = "Select only photos to export photo copies. Videos and audio can be shared as original files.";
+"share.reveal" = "Show files in Finder";
+"share.chooseApp" = "Choose an app to open the files.";
+"share.airdropUnavailable" = "AirDrop is unavailable for these files.";
+
+"share.toolbar" = "Share";
+"export.toolbar" = "Convert & Export…";

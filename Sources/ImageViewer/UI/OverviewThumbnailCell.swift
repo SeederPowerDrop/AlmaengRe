@@ -164,12 +164,8 @@ struct OverviewThumbnailCell: View {
   }
 
   private func openCard() {
-    guard store.overviewSelectionSession == nil,
-      store.selectOverviewCard(url: asset.url, modifiers: []) else { return }
     focusCard()
-    if asset.isAudio { store.openAudioForPlayback(asset) }
-    else if asset.isVideo { store.openVideoFullScreen(asset) }
-    else { store.presentationMode = .viewer }
+    store.handleOverviewDoubleClick(url: asset.url)
   }
 
   private func focusCard() {
