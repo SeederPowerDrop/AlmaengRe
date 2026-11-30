@@ -29,6 +29,14 @@ struct OverviewFooterCacheLayoutTests {
     }
     let store = AppStore(defaults: defaults, monitorsSystemResources: false,
       photoMarkDatabaseURL: folder.appendingPathComponent("marks.sqlite"), thumbnailDiskCache: nil)
+    let qoi = Data([0x71, 0x6f, 0x69, 0x66, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0,
+      0xfe, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+    for index in 1...2 { try qoi.write(to: folder.appendingPathComponent("photo\(index).qoi")) }
+    store.open(urls: [folder])
+    for _ in 0..<500 where store.isLoading { try await Task.sleep(for: .milliseconds(10)) }
+    try #require(!store.isLoading && store.assets.count == 2)
+    store.returnToOverview()
+    store.selectAllAssets()
     store.presentationMode = .overview
     store.thumbnailSize = 99.9
     let environment = FooterEnvironment(isRightToLeft: language == "ar", isDark: isDark)
@@ -46,6 +54,15 @@ struct OverviewFooterCacheLayoutTests {
     }
 
     let original = try await settledSlider(in: host)
+    // Appearing/disappearing contextual actions must not replace the live slider.
+    for count in [0, 1, 2, 1, 0, 2] {
+      store.clearSelection()
+      if count == 1 { store.select(index: 0) }
+      if count == 2 { store.selectAllAssets() }
+      let slider = try await settledSlider(in: host)
+      #expect(slider === original)
+      #expect(store.showsOverviewSelectionActions == (count > 1))
+    }
     let wide = frame(original, in: host)
     let wideBottomDistance = bottomDistance(wide, in: host)
     try snapshot(host, language: language, isDark: isDark, stage: "wide")

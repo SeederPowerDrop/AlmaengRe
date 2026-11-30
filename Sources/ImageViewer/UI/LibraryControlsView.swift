@@ -28,12 +28,14 @@ struct LibraryControlsView: View {
       HStack(spacing: 12) {
         classificationControls
         mediaToggle
+        classificationMode
         Spacer(minLength: 0)
         collectionCount
       }
       VStack(alignment: .leading, spacing: 8) {
         HStack { classificationControls; Spacer(minLength: 0) }
         HStack(spacing: 12) { mediaToggle; Spacer(minLength: 0); collectionCount }
+        classificationMode
       }
     }
   }
@@ -53,6 +55,11 @@ struct LibraryControlsView: View {
         .disabled(!store.photoMarks.isReady || store.isBatchBusy || store.isLoading)
     }
     .fixedSize(horizontal: true, vertical: false)
+  }
+
+  private var classificationMode: some View {
+    PhotoMarkModeButton(store: store)
+      .viewerPadding(.leading, 12)
   }
 
   private var mediaToggle: some View {
@@ -224,6 +231,8 @@ struct LibraryQueryControls: View {
             Picker(group.title, selection: $query.sort) {
               ForEach(group.sorts) { Text($0.title).tag($0) }
             }
+            .pickerStyle(.inline)
+            .labelsHidden()
           }
         }
       } label: {
@@ -248,5 +257,25 @@ struct LibraryQueryControls: View {
       if isWorking { ProgressView().controlSize(.mini) }
     }
     .fixedSize(horizontal: true, vertical: false)
+  }
+}
+
+/// Classification mode lives with collection controls, separated from query filters.
+struct PhotoMarkModeButton: View {
+  @ObservedObject var store: AppStore
+
+  var body: some View {
+    Button { store.togglePhotoMarking() } label: {
+      Label(PhotoMarkL10n.text(store.isPhotoMarking ? "mode.on" : "mode.off"),
+        systemImage: store.isPhotoMarking ? "tag.fill" : "tag")
+        .foregroundStyle(store.isPhotoMarking ? ViewerTheme.accent : Color.primary)
+    }
+    .fixedSize()
+    .buttonStyle(ViewerToolButtonStyle(isSelected: store.isPhotoMarking))
+    .help(PhotoMarkL10n.text("mode.detailHelp"))
+    .accessibilityLabel(PhotoMarkL10n.text("mode.title"))
+    .accessibilityValue(L10n.text(store.isPhotoMarking ? "선택됨" : "선택 안 됨"))
+    .accessibilityIdentifier("library.classificationMode")
+    .disabled(!store.canTogglePhotoMarking)
   }
 }

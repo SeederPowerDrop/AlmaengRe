@@ -11,7 +11,7 @@
 "destination.none" = "Choisissez le dossier où copier ou déplacer les fichiers.";
 "preview.title" = "Aperçu";
 "preview.source" = "Fichier source";
-"preview.destination" = "Nom à destination";
+"preview.destination" = "Nom final";
 "copy.help" = "Copie les fichiers originaux sélectionnés sans les modifier. Si un nom existe déjà, un numéro est ajouté à la fin.";
 "move.help" = "Déplace les fichiers originaux sélectionnés vers le dossier de destination. Si un nom existe déjà, un numéro est ajouté à la fin.";
 "trash.help" = "Place les fichiers sélectionnés dans la corbeille du Mac. Vous pouvez les restaurer depuis la corbeille.";
@@ -41,3 +41,27 @@
 "status.completed" = "%d terminés · %d échecs";
 "status.cancelled" = "Opération annulée. Les opérations déjà terminées sont conservées.";
 "result.remaining" = "%d fichiers non traités";
+
+"trash.confirm" = "Placer les %d fichiers sélectionnés dans la corbeille ?";
+"trash.skipThisRun" = "Ne plus demander pendant cette session";
+"trash.skipThisRun.help" = "La confirmation de suppression revient après avoir quitté puis rouvert AlmaengRe.";
+
+"preview.view" = "Affichage";
+"preview.gallery" = "Galerie";
+"preview.list" = "Liste";
+"preview.details" = "Détails";
+"preview.sort" = "Trier";
+"preview.name" = "Nom";
+"preview.modified" = "Modification";
+"preview.created" = "Création";
+"preview.size" = "Taille";
+"preview.kind" = "Type";
+"preview.ascending" = "Croissant";
+"preview.descending" = "Décroissant";
+"preview.information" = "Informations sur le fichier sélectionné";
+"preview.dimensions" = "Dimensions de l’image";
+"preview.captured" = "Date de prise de vue";
+"preview.camera" = "Appareil photo";
+"preview.lens" = "Objectif";
+"preview.metadataUnavailable" = "Impossible de lire les informations supplémentaires.";
+"preview.path" = "Emplacement du fichier";

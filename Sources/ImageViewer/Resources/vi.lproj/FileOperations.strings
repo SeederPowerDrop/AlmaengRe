@@ -11,7 +11,7 @@
 "destination.none" = "Chọn thư mục để sao chép hoặc di chuyển tệp vào.";
 "preview.title" = "Xem trước thao tác";
 "preview.source" = "Tệp nguồn";
-"preview.destination" = "Tên tại đích";
+"preview.destination" = "Tên đích";
 "copy.help" = "Sao chép nguyên trạng các tệp gốc đã chọn. Nếu tên đã tồn tại, một số sẽ được thêm vào cuối tên.";
 "move.help" = "Di chuyển các tệp gốc đã chọn vào thư mục đích. Nếu tên đã tồn tại, một số sẽ được thêm vào cuối tên.";
 "trash.help" = "Chuyển các tệp đã chọn vào Thùng rác của máy Mac. Bạn có thể khôi phục chúng từ Thùng rác.";
@@ -41,3 +41,27 @@
 "status.completed" = "Hoàn tất %d · Thất bại %d";
 "status.cancelled" = "Đã hủy thao tác. Các thao tác tệp đã hoàn tất được giữ nguyên.";
 "result.remaining" = "%d tệp chưa xử lý";
+
+"trash.confirm" = "Chuyển %d tệp đã chọn vào Thùng rác?";
+"trash.skipThisRun" = "Không hỏi lại trong lần chạy ứng dụng này";
+"trash.skipThisRun.help" = "Xác nhận xóa sẽ xuất hiện lại khi bạn thoát và mở lại AlmaengRe.";
+
+"preview.view" = "Chế độ xem";
+"preview.gallery" = "Thư viện";
+"preview.list" = "Danh sách";
+"preview.details" = "Chi tiết";
+"preview.sort" = "Sắp xếp";
+"preview.name" = "Tên";
+"preview.modified" = "Ngày sửa đổi";
+"preview.created" = "Ngày tạo";
+"preview.size" = "Dung lượng";
+"preview.kind" = "Loại";
+"preview.ascending" = "Tăng dần";
+"preview.descending" = "Giảm dần";
+"preview.information" = "Thông tin tệp đã chọn";
+"preview.dimensions" = "Kích thước ảnh";
+"preview.captured" = "Ngày chụp";
+"preview.camera" = "Máy ảnh";
+"preview.lens" = "Ống kính";
+"preview.metadataUnavailable" = "Không thể đọc thêm thông tin.";
+"preview.path" = "Vị trí tệp";

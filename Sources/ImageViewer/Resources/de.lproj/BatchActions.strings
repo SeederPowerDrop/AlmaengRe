@@ -24,3 +24,22 @@
 "selection.view.active" = "%d ausgewählte Dateien werden angezeigt";
 "selection.view.return" = "Zurück zur Übersicht";
 "selection.view.help" = "Navigieren Sie innerhalb der Auswahl. Bei der Rückkehr bleiben die ursprüngliche Auswahl und Listenposition erhalten.";
+
+/* Sharing originals and exported copies */
+"share.title" = "Dateien teilen";
+"share.original" = "Originaldateien teilen";
+"share.originalHelp" = "Die Originaldateien werden unverändert geteilt. Exportieren Sie Kopien, um Anpassungen aus dieser App einzubeziehen.";
+"share.system" = "Mit macOS teilen…";
+"share.airdrop" = "AirDrop…";
+"share.application" = "Mit anderer App öffnen…";
+"share.applicationHelp" = "Wählen Sie eine App wie Lightroom zum Öffnen der Dateien. Bei Bedarf können Sie Dateien auch aus dem Finder ziehen.";
+"share.servicesHelp" = "Apps mit Teilen-Erweiterungen wie KakaoTalk finden Sie im macOS-Menü „Teilen“. Die Ziele hängen von den auf diesem Mac installierten Apps und deren Unterstützung ab.";
+"share.export" = "Kopien exportieren und teilen…";
+"share.exportHelp" = "Format, Größe und Anpassungen anwenden, Kopien im gewählten Ordner speichern und auf dem Abschlussbildschirm ein Ziel auswählen.";
+"share.photosOnly" = "Wählen Sie nur Fotos, um Fotokopien zu exportieren. Videos und Audio können als Originaldateien geteilt werden.";
+"share.reveal" = "Dateien im Finder anzeigen";
+"share.chooseApp" = "Wählen Sie eine App zum Öffnen der Dateien.";
+"share.airdropUnavailable" = "AirDrop ist für diese Dateien nicht verfügbar.";
+
+"share.toolbar" = "Teilen";
+"export.toolbar" = "Konvertieren und exportieren…";

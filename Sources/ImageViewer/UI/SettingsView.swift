@@ -136,6 +136,11 @@ struct SettingsView: View {
         Toggle("마지막 이미지 다음에 첫 이미지로 이동", isOn: $store.wrapsNavigation)
       }
 
+      Section(LibrarySearchL10n.text("folderMemory.title")) {
+        FolderMemoryOptions(formats: $store.restoresFolderFormats,
+          search: $store.restoresFolderSearch, marks: $store.restoresFolderMarks)
+      }
+
       Section("전자 앨범") {
         SlideshowOptionsView(store: store)
         Text("탐색 → 전자 앨범 또는 집중 보기 하단의 재생 버튼으로 시작합니다. 사진 두 장 이상 또는 영상이 있으면 재생할 수 있습니다.")
@@ -144,6 +149,7 @@ struct SettingsView: View {
       }
 
       Section("몽땅보기") {
+        OverviewOpenOptions(action: $store.overviewDoubleClickAction)
         Toggle("몽땅보기 번호 표시", isOn: $store.showsOverviewNumbers)
         Text("번호가 이미지 면적의 ¼ 이상을 차지하면 사진 밖 카드의 왼쪽 위로 옮깁니다.")
           .font(ViewerUIMetrics.font(.caption))
@@ -465,5 +471,48 @@ private struct ShortcutRow: View {
     .viewerFrame(width: 34)
     .accessibilityLabel("\(action.title) · \(name) (\(label))")
     .help(ShortcutHelpL10n.text(helpKey))
+  }
+}
+
+struct FolderMemoryOptions: View {
+  @Binding var formats: Bool
+  @Binding var search: Bool
+  @Binding var marks: Bool
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text(LibrarySearchL10n.text("folderMemory.help"))
+        .font(ViewerUIMetrics.font(.caption)).foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+      Toggle(LibrarySearchL10n.text("folderMemory.formats"), isOn: $formats)
+        .accessibilityIdentifier("settings.folderMemory.formats")
+      Toggle(LibrarySearchL10n.text("folderMemory.search"), isOn: $search)
+        .accessibilityIdentifier("settings.folderMemory.search")
+      Toggle(LibrarySearchL10n.text("folderMemory.marks"), isOn: $marks)
+        .accessibilityIdentifier("settings.folderMemory.marks")
+    }
+    .fixedSize(horizontal: false, vertical: true)
+  }
+}
+
+struct OverviewOpenOptions: View {
+  @Binding var action: OverviewDoubleClickAction
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text(LibrarySearchL10n.text("overview.open.setting"))
+        .fixedSize(horizontal: false, vertical: true)
+      Picker(LibrarySearchL10n.text("overview.open.setting"), selection: $action) {
+        ForEach(OverviewDoubleClickAction.allCases) { action in
+          Text(action.title).tag(action)
+        }
+      }
+      .pickerStyle(.menu)
+      .labelsHidden()
+      .accessibilityIdentifier("settings.overviewDoubleClick")
+      Text(LibrarySearchL10n.text("overview.open.spaceHelp"))
+        .font(ViewerUIMetrics.font(.caption)).foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
   }
 }

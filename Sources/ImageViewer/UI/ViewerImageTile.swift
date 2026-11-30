@@ -74,7 +74,11 @@ struct ViewerImageTile: View {
         maxPixelSize: maxPixelSize,
         adjustments: adjustments,
         prefersHDR: prefersHDR,
-        loadingPolicy: .forVisibleItemCount(itemCount)
+        loadingPolicy: .forVisibleItemCount(itemCount),
+        awaitsPreviewGeometry: baseScaleMode == .fit && adjustments.isIdentity
+          && ImageFormatRegistry.cameraRAWExtensions.contains(asset.fileExtension)
+          && (loader.presentation?.request.asset.id != asset.id
+            || loader.presentation?.request.adjustments != adjustments)
       )
 
       ZStack {
@@ -288,9 +292,9 @@ struct ViewerImageTile: View {
     // source dimensions, avoiding decode-size feedback when rounding thumbnails.
     let frame = presentation?.request.asset.id == asset.id
       && presentation?.request.adjustments == adjustments ? presentation?.frame : nil
-    let pixelSize = frame.map {
-      $0.sourcePixelSize ?? CGSize(width: $0.image.width, height: $0.image.height)
-    }
+    // Fitting follows the displayed crop/orientation. Source dimensions describe
+    // the uncropped file and are reserved for actual-pixel geometry.
+    let pixelSize = frame.map { CGSize(width: $0.image.width, height: $0.image.height) }
     return ImageScaleGeometry.requestedPixels(
       mode: baseScaleMode,
       pixelSize: pixelSize,
@@ -304,7 +308,9 @@ struct ViewerImageTile: View {
 
   private func load(_ request: ViewerFrameRequest) {
     loader.load(request, cachedRender: { [pipeline, itemCount] request in
-      await pipeline.setViewerVisibleItemCount(itemCount)
+      await pipeline.setViewerVisibleItemCount(itemCount,
+        prefersUneditedRAWFrames: request.adjustments.isIdentity
+          && ImageFormatRegistry.cameraRAWExtensions.contains(request.asset.fileExtension))
       return await pipeline.cachedStillFrame(for: request.asset, maxPixelSize: request.maxPixelSize,
         adjustments: request.adjustments, prefersHDR: request.prefersHDR)
     }, cachedPreview: { [thumbnailPipeline] request in

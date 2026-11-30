@@ -72,16 +72,23 @@ struct FolderComparisonView: View {
           matchingAndThumbnailControls
         }
       }
-      LibraryQueryControls(query: $comparison.query,
-        isWorking: comparison.isMatching || comparison.first.isFiltering || comparison.second.isFiltering,
-        availableExtensions: comparison.first.availableExtensions + comparison.second.availableExtensions)
-        .disabled(comparison.first.isLocked || comparison.second.isLocked)
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 24) { queryControls; PhotoMarkModeButton(store: store) }
+        VStack(alignment: .leading, spacing: 10) { queryControls; PhotoMarkModeButton(store: store) }
+      }
     }
     .controlSize(.small)
     .viewerPadding(.horizontal, 16)
     .viewerPadding(.vertical, 11)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(ViewerTheme.chromeGradient)
+  }
+
+  private var queryControls: some View {
+    LibraryQueryControls(query: $comparison.query,
+      isWorking: comparison.isMatching || comparison.first.isFiltering || comparison.second.isFiltering,
+      availableExtensions: comparison.first.availableExtensions + comparison.second.availableExtensions)
+      .disabled(comparison.first.isLocked || comparison.second.isLocked)
   }
 
   private var navigationControls: some View {
@@ -480,6 +487,13 @@ private struct FolderComparisonPaneView: View {
     // Action names must stay complete; only user-controlled folder names may
     // truncate. Narrow A/B panes move these buttons together to a second row.
     .fixedSize(horizontal: true, vertical: false)
+  }
+
+  private var queryControls: some View {
+    LibraryQueryControls(query: $comparison.query,
+      isWorking: comparison.isMatching || comparison.first.isFiltering || comparison.second.isFiltering,
+      availableExtensions: comparison.first.availableExtensions + comparison.second.availableExtensions)
+      .disabled(comparison.first.isLocked || comparison.second.isLocked)
   }
 
   private var navigationControls: some View {

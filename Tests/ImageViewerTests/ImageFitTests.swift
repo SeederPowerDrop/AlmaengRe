@@ -5,6 +5,39 @@ import Testing
 
 @Suite("이미지 화면·가로·세로 맞춤")
 struct ImageFitTests {
+  @Test("여백을 제외해도 Retina·확대에 필요한 픽셀과 고화질 여유를 유지한다")
+  func fittedResolutionPreservesDisplayQuality() {
+    let viewport = CGSize(width: 1920, height: 1000)
+    let memory: UInt64 = 24 * 1024 * 1024 * 1024
+    let sizes = [CGSize(width: 4032, height: 3024), CGSize(width: 3024, height: 4032),
+      CGSize(width: 4000, height: 4000), CGSize(width: 8000, height: 2000)]
+    for size in sizes {
+      for zoom in [CGFloat(1), CGFloat(1.5)] {
+        let fitted = ImageScaleGeometry.baseImageSize(mode: .fit, pixelSize: size,
+          viewportSize: viewport)
+        let pixels = ImageScaleGeometry.requestedPixels(mode: .fit, pixelSize: size,
+          viewportSize: viewport, displayScale: 2, zoom: zoom, itemCount: 1,
+          physicalMemory: memory)
+        // Existing policy allows up to 8192 pixels when explicitly zooming.
+        let fittedCap = ImageLoadingPolicy.maximumTilePixels(itemCount: 1, physicalMemory: memory)
+        let cap = zoom > 1 ? 8192 : fittedCap
+        let required: CGFloat = max(fitted.width, fitted.height) * 2 * zoom * 1.2
+        let boundedRequired = min(CGFloat(cap), required)
+        #expect(CGFloat(pixels) >= boundedRequired)
+        #expect(pixels <= cap)
+      }
+    }
+    func pixels(_ mode: BaseScaleMode, _ size: CGSize?) -> Int {
+      ImageScaleGeometry.requestedPixels(mode: mode, pixelSize: size,
+        viewportSize: viewport, displayScale: 2, zoom: 1, itemCount: 1, physicalMemory: memory)
+    }
+    #expect(pixels(.fit, sizes[0]) == 3328)
+    #expect(pixels(.fit, sizes[1]) == 2560)
+    #expect(pixels(.fit, nil) == 4608)
+    #expect(pixels(.fit, .zero) == pixels(.fit, nil))
+    #expect(pixels(.actualPixels, sizes[0]) == pixels(.actualPixels, nil))
+  }
+
   @Test("가로와 세로 사진을 비율 손상 없이 전체 또는 한 축에 맞춘다")
   func landscapeAndPortraitGeometry() {
     let viewport = CGSize(width: 1_002, height: 802)

@@ -28,15 +28,18 @@ struct BatchSelectionControlsLayoutTests {
     }
     let store = AppStore(defaults: defaults, monitorsSystemResources: false,
       photoMarkDatabaseURL: temporary.appendingPathComponent("marks.sqlite"))
+    let qoi = Data([0x71, 0x6f, 0x69, 0x66, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0,
+      0xfe, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+    for index in 1...2 { try qoi.write(to: temporary.appendingPathComponent("photo\(index).qoi")) }
+    store.open(urls: [temporary])
+    for _ in 0..<500 where store.isLoading { try await Task.sleep(for: .milliseconds(10)) }
+    try #require(!store.isLoading && store.assets.count == 2)
+    store.returnToOverview()
+    store.selectAllAssets()
     let gutter: CGFloat = 40
     let height: CGFloat = 280
     let root = VStack(alignment: .leading, spacing: 20) {
-      BatchActionsMenu(store: store)
-      ViewThatFits(in: .horizontal) {
-        BatchQuickActionsView(store: store)
-        BatchQuickActionsView(store: store, layout: .icons)
-        BatchQuickActionsView(store: store, layout: .twoRows)
-      }
+      OverviewSelectionActions(store: store)
       Spacer(minLength: 0)
     }
     .padding(12)

@@ -34,3 +34,16 @@
 "clear" = "مسح المرشحات";
 "cancel" = "إلغاء";
 "apply" = "تطبيق";
+
+/* Per-folder collection preferences */
+"folderMemory.title" = "تذكّر عرض كل مجلد";
+"folderMemory.help" = "يُحفظ ترتيب الفرز دائمًا لكل مجلد. عند فتحه مجددًا، تُستعاد القيم الأخيرة للفلاتر المفعّلة وتُمسح الفلاتر المعطّلة.";
+"folderMemory.formats" = "استعادة فلاتر التنسيق";
+"folderMemory.search" = "استعادة البحث المتقدم";
+"folderMemory.marks" = "استعادة فلاتر التصنيف";
+
+/* Overview file activation */
+"overview.open.setting" = "إجراء النقر المزدوج";
+"overview.open.viewer" = "فتح في العارض";
+"overview.open.focus" = "فتح في عرض التركيز";
+"overview.open.spaceHelp" = "يفتح مفتاح المسافة الملف النشط دائمًا في عرض العنصر الواحد في العارض.";

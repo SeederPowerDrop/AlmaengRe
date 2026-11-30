@@ -11,7 +11,7 @@
 "destination.none" = "복사하거나 이동할 폴더를 선택하세요.";
 "preview.title" = "작업 미리보기";
 "preview.source" = "현재 파일";
-"preview.destination" = "작업 후 이름";
+"preview.destination" = "결과 이름";
 "copy.help" = "선택한 원본 파일을 그대로 복사합니다. 같은 이름의 파일이 있으면 번호를 붙여 저장합니다.";
 "move.help" = "선택한 원본 파일을 대상 폴더로 옮깁니다. 같은 이름의 파일이 있으면 번호를 붙여 저장합니다.";
 "trash.help" = "선택한 파일을 Mac의 휴지통으로 보냅니다. 휴지통에서 되돌릴 수 있습니다.";
@@ -41,3 +41,27 @@
 "status.completed" = "%d개 완료 · %d개 실패";
 "status.cancelled" = "작업이 취소되었습니다. 완료된 파일 작업은 유지됩니다.";
 "result.remaining" = "%d개 파일 미처리";
+
+"trash.confirm" = "선택한 파일 %d개를 휴지통으로 보낼까요?";
+"trash.skipThisRun" = "이번 실행 중에는 다시 묻지 않기";
+"trash.skipThisRun.help" = "알맹Re를 종료했다가 다시 실행하면 삭제를 다시 확인합니다.";
+
+"preview.view" = "보기";
+"preview.gallery" = "갤러리";
+"preview.list" = "목록";
+"preview.details" = "상세";
+"preview.sort" = "정렬";
+"preview.name" = "이름";
+"preview.modified" = "수정일";
+"preview.created" = "생성일";
+"preview.size" = "용량";
+"preview.kind" = "종류";
+"preview.ascending" = "오름차순";
+"preview.descending" = "내림차순";
+"preview.information" = "선택한 파일 정보";
+"preview.dimensions" = "이미지 크기";
+"preview.captured" = "촬영일";
+"preview.camera" = "카메라";
+"preview.lens" = "렌즈";
+"preview.metadataUnavailable" = "추가 정보를 읽을 수 없습니다.";
+"preview.path" = "파일 위치";

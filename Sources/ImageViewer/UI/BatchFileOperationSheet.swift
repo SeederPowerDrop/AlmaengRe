@@ -6,6 +6,7 @@ struct BatchFileOperationSheet: View {
   @ObservedObject var store: AppStore
   let request: BatchFileOperationRequest
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.locale) private var locale
 
   @State private var destinationFolder: URL?
   @State private var securityScopedFolder: URL?
@@ -18,6 +19,10 @@ struct BatchFileOperationSheet: View {
   @State private var result: BatchFileOperationResult?
   @State private var operationTask: Task<Void, Never>?
   @State private var cancellationRequested = false
+  @State private var destinationNames: [URL: String] = [:]
+  @AppStorage("ImageViewer.FileOperationPreview.Mode.v1") private var previewMode = SelectedFilesPreviewMode.gallery
+  @AppStorage("ImageViewer.FileOperationPreview.Sort.v1") private var previewSort = SelectedFilesPreviewSort.name
+  @AppStorage("ImageViewer.FileOperationPreview.Ascending.v1") private var previewAscending = true
 
   private var isRunning: Bool { operationTask != nil }
   private var operationKey: String {
@@ -36,6 +41,7 @@ struct BatchFileOperationSheet: View {
   }
 
   var body: some View {
+    let _ = locale.identifier
     VStack(alignment: .leading, spacing: 16) {
       HStack(alignment: .firstTextBaseline) {
         Label(FileOperationsL10n.text(operationKey + ".title"), systemImage: symbol)
@@ -53,13 +59,13 @@ struct BatchFileOperationSheet: View {
 
         if request.operation != .trash { destinationPicker }
 
-        HStack {
-          Text(FileOperationsL10n.text("preview.title")).font(ViewerUIMetrics.font(.headline))
-          Spacer()
-          if isPlanning { ProgressView().controlSize(.small) }
-        }
-
-        previewList
+        SelectedFilesPreview(assets: request.assets, operation: request.operation,
+          destinationNames: destinationNames, thumbnailPipeline: store.thumbnailPipeline,
+          pipeline: store.pipeline, mode: $previewMode, sort: $previewSort, ascending: $previewAscending)
+          .disabled(isRunning)
+          .overlay(alignment: .topTrailing) {
+            if isPlanning { ProgressView().controlSize(.small).padding(.top, 38).padding(.trailing, 8) }
+          }
 
         if let planningError {
           Label(planningError, systemImage: "exclamationmark.triangle")
@@ -72,7 +78,7 @@ struct BatchFileOperationSheet: View {
       footer
     }
     .viewerPadding(20)
-    .viewerFrame(minWidth: 620, idealWidth: 700, maxWidth: 820, minHeight: 460, idealHeight: 560)
+    .viewerFrame(minWidth: 620, idealWidth: 820, maxWidth: 1100, minHeight: 500, idealHeight: 640)
     .interactiveDismissDisabled(isRunning)
     .accessibilityIdentifier("fileOperation.sheet")
     .task(id: destinationFolder) { await updatePreview() }
@@ -100,33 +106,6 @@ struct BatchFileOperationSheet: View {
     }
     .viewerPadding(12)
     .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-  }
-
-  @ViewBuilder
-  private var previewList: some View {
-    if let plan {
-      Table(plan.entries) {
-        TableColumn(FileOperationsL10n.text("preview.source")) { entry in
-          Text(entry.displayName).lineLimit(1).truncationMode(.middle)
-            .help(entry.sourceURL.path)
-        }
-        TableColumn(FileOperationsL10n.text("preview.destination")) { entry in
-          if let destination = entry.destinationURL {
-            Text(destination.lastPathComponent).lineLimit(1).truncationMode(.middle)
-              .help(destination.path)
-          } else {
-            Label(FileOperationsL10n.text("trash.apply"), systemImage: "trash")
-              .foregroundStyle(.secondary)
-          }
-        }
-      }
-      .opacity(isPlanning ? 0.5 : 1)
-    } else {
-      List(request.assets) { asset in
-        Label(asset.filename, systemImage: asset.isAudio ? "waveform" : asset.isVideo ? "film" : "photo")
-          .lineLimit(1).truncationMode(.middle).help(asset.url.path)
-      }
-    }
   }
 
   private func resultView(_ result: BatchFileOperationResult) -> some View {
@@ -229,6 +208,7 @@ struct BatchFileOperationSheet: View {
       if previewGeneration == generation { isPlanning = false }
     }
     plan = nil
+    destinationNames = [:]
     plannedFolder = nil
     planningError = nil
     guard request.operation == .trash || destinationFolder != nil else { return }
@@ -247,6 +227,9 @@ struct BatchFileOperationSheet: View {
       }
       guard !Task.isCancelled, previewGeneration == generation else { return }
       plan = preview
+      destinationNames = Dictionary(preview.entries.compactMap { entry in
+        entry.destinationURL.map { (entry.sourceURL, $0.lastPathComponent) }
+      }, uniquingKeysWith: { first, _ in first })
       plannedFolder = folder
     } catch {
       guard !Task.isCancelled, previewGeneration == generation else { return }

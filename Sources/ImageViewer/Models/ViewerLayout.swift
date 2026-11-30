@@ -73,18 +73,21 @@ enum ImageScaleGeometry {
     return isValid(size) ? size : .zero
   }
 
-  /// The long, clipped axis still needs enough pixels when fitting only one
-  /// dimension. The ordinary loading policy keeps the request within its budget.
+  /// Decode the fitted image, excluding letterboxing. Clipped axes still need
+  /// their displayed pixels; Retina scale, zoom and quality headroom stay intact.
   static func requestedPixels(
     mode: BaseScaleMode, pixelSize: CGSize?, viewportSize: CGSize,
     displayScale: CGFloat, zoom: CGFloat, itemCount: Int, physicalMemory: UInt64
   ) -> Int {
     var targetSize = viewportSize
-    if mode == .fitWidth || mode == .fitHeight, let pixelSize, isValid(pixelSize) {
+    if mode != .actualPixels, let pixelSize, isValid(pixelSize) {
       let displayed = baseImageSize(mode: mode, pixelSize: pixelSize,
         viewportSize: viewportSize, displayScale: displayScale)
-      targetSize = CGSize(width: max(viewportSize.width, displayed.width),
-        height: max(viewportSize.height, displayed.height))
+      if isValid(displayed) {
+        targetSize = mode == .fit ? displayed
+          : CGSize(width: max(viewportSize.width, displayed.width),
+            height: max(viewportSize.height, displayed.height))
+      }
     }
     return ImageLoadingPolicy.requestedPixels(tileSize: targetSize,
       displayScale: displayScale, zoom: zoom, actualPixels: mode == .actualPixels,

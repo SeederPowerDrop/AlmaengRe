@@ -8,11 +8,11 @@
 
 *알맹Re 메인 화면 · 합성 데모 사진을 연 0.13.1 개발 버전 화면입니다.*
 
-**[1.2.1 ZIP 다운로드 / Download 1.2.1](https://github.com/SeederPowerDrop/AlmaengRe/releases/download/v1.2.1/AlmaengRe-1.2.1-macos-arm64.zip)** · [릴리스 / Release notes](https://github.com/SeederPowerDrop/AlmaengRe/releases/tag/v1.2.1) · [SHA-256](https://github.com/SeederPowerDrop/AlmaengRe/releases/download/v1.2.1/SHA256SUMS.txt)
+**[1.4 DMG 다운로드 / Download 1.4](https://github.com/SeederPowerDrop/AlmaengRe/releases/download/v1.4/AlmaengRe-1.4-macos-universal.dmg)** · [ZIP](https://github.com/SeederPowerDrop/AlmaengRe/releases/download/v1.4/AlmaengRe-1.4-macos-universal.zip) · [릴리스 / Release notes](https://github.com/SeederPowerDrop/AlmaengRe/releases/tag/v1.4) · [SHA-256](https://github.com/SeederPowerDrop/AlmaengRe/releases/download/v1.4/SHA256SUMS.txt)
 
-**macOS 14 이상 · Apple Silicon**. ZIP 압축을 풀고 **알맹Re.app**을 **Applications**로 옮깁니다. 메뉴 막대의 **언어**나 일반 설정에서 지원하는 10개 언어를 고를 수 있습니다. 배포본은 ad-hoc 서명되어 있어 macOS가 첫 실행을 제한할 수 있습니다.
+**macOS 14 이상 · Apple Silicon 및 Intel (Universal 2)**. DMG를 열어 **알맹Re.app**을 **Applications**로 옮기거나 ZIP을 풀어 설치합니다. 메뉴 막대의 **언어**나 일반 설정에서 지원하는 10개 언어를 고를 수 있습니다. 배포본은 ad-hoc 서명이며 Developer ID 서명·공증은 되어 있지 않아 macOS가 첫 실행을 제한할 수 있습니다.
 
-1.2.1은 영상·음성 미리 재생, 선택한 항목만 보기, VP9 재생, RAW 편집의 메모리 정리, HDR HEIC 저장을 개선합니다. [1.2.1 변경 사항과 검증 범위](docs/RELEASE_1_2_1.md)
+1.4는 폴더별 정렬 기억, 몽땅보기의 선택 작업, macOS 공유, 변환·내보내기 연결, RAW 탐색과 이미지 비율 유지, 트랙패드 제스처, 복사·이동 전 선택 파일 미리보기를 개선합니다. [1.4 변경 사항과 검증 범위](docs/RELEASE_1_4.md)
 
 ## 핵심 기능 화면으로 보기
 

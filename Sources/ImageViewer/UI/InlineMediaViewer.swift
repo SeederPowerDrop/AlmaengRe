@@ -39,7 +39,7 @@ struct InlineMediaViewer: View {
       if geometry.size.height >= 220 {
         SingleMediaPlaybackControls(state: playback, asset: asset,
         autoplay: $store.automaticallyPlaysSingleMedia,
-        isEnabled: allowsPlayback, showsShortcutHint: false, onSoundInteraction: onSelect)
+        isEnabled: allowsPlayback, onSoundInteraction: onSelect)
       }
     }
     }

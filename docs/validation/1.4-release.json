@@ -1,0 +1,115 @@
+{
+  "version": "1.4",
+  "build": 142,
+  "date": "2026-11-30",
+  "publicBaseCommit": "a682b09c576860f24e43544244ab6b62fb36b89b",
+  "platform": {
+    "macOS": "15.7.5",
+    "hardware": "Apple M3",
+    "testedRuntimeArchitecture": "arm64",
+    "compiledArchitectures": [
+      "arm64",
+      "x86_64"
+    ],
+    "intelHardwareTested": false
+  },
+  "swiftSmokeTests": {
+    "passed": 91,
+    "failed": 0,
+    "suites": 15,
+    "configuration": "release",
+    "firstGroup": 57,
+    "integrationGroup": 34,
+    "method": "Re-ran existing optimized build-141 test binary; production app code unchanged for 1.4, version metadata updated."
+  },
+  "rustReleaseTests": {
+    "passed": 33,
+    "failed": 0,
+    "ignored": 1
+  },
+  "priorDevelopmentVerification": {
+    "build140LocalizedRenders": 120,
+    "languages": 10,
+    "build141GestureTests": 17,
+    "multiImageCounts": [
+      2,
+      4,
+      10
+    ],
+    "rawPreviewSelectedFiles": 716,
+    "rawPreviewScope": "initial viewport only; not whole-app RSS, full scrolling or FPS"
+  },
+  "packaging": {
+    "version": "1.4",
+    "build": 142,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ],
+    "minimumMacOS": "14.0",
+    "languages": [
+      "ko",
+      "en",
+      "ja",
+      "zh-Hans",
+      "vi",
+      "es",
+      "fr",
+      "de",
+      "ru",
+      "ar"
+    ],
+    "executableSHA256": "cc6f9ce3585a94317f15701e710fa90b6a2d7c4e22595380ba71eed7cfc6b7a0",
+    "zipSHA256": "624e66ca5ca39d8979058e1949cf5c5e691337c430c7412d19da6f8fff8ff115",
+    "zipBytes": 16527319,
+    "signatureVerified": true,
+    "extractedZIPVerified": true,
+    "bundleIdentifierUnchanged": true,
+    "signing": "ad-hoc; no Developer ID or notarization"
+  },
+  "assets": {
+    "AlmaengRe-1.4-macos-universal.dmg": {
+      "sha256": "a0b03293857123c8176cc9603f518fd830a90622aeafef92beb37cc751043840",
+      "bytes": 17495404
+    },
+    "AlmaengRe-1.4-macos-universal.zip": {
+      "sha256": "624e66ca5ca39d8979058e1949cf5c5e691337c430c7412d19da6f8fff8ff115",
+      "bytes": 16527319
+    }
+  },
+  "dmgVerifiedAndMountedReadOnly": true,
+  "dmgAppSignatureAndApplicationsLinkVerified": true,
+  "installation": {
+    "version": "1.4",
+    "build": 142,
+    "executableSHA256": "cc6f9ce3585a94317f15701e710fa90b6a2d7c4e22595380ba71eed7cfc6b7a0",
+    "signatureVerified": true,
+    "preferencesPreservedDuringInstall": true,
+    "savedWorkspacePreservedAfterLaunch": true
+  },
+  "runningInstalledBuildVerified": true,
+  "freshNativeWindowInspection": {
+    "completed": false,
+    "reason": "Computer Use could not locate the app window (cgWindowNotFound); startup process, bundle path and binary hash were verified separately."
+  },
+  "sourceProof": {
+    "version": "1.4",
+    "build": 142,
+    "productionSourceFileCount": 502,
+    "productionSourceManifestSHA256": "955c3e65c90bc9ad94646ee393a0eeeeef3ed9acf924a72996c4b514170d228b",
+    "rootAndReleaseWorktreeProductionMatch": true,
+    "privateLocalFixtureDefaultsNotPublished": true,
+    "fixtureTestsRetainPublicEnvironmentConfiguration": [
+      "Tests/ImageViewerTests/RealRAWOverviewFullFolderTests.swift",
+      "Tests/ImageViewerTests/RealRAWOverviewRevisitTests.swift"
+    ]
+  },
+  "manualsPreservedFromPublicMain": true,
+  "privatePhotosOrPreferencesPublished": false,
+  "limitations": [
+    "No Intel hardware run",
+    "No new long-duration load or all-RAW-camera test",
+    "No Developer ID signing or notarization",
+    "Sharing availability depends on installed services/extensions"
+  ]
+}

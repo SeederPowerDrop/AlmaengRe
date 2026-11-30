@@ -104,11 +104,7 @@ enum AdaptiveLoadingPolicy {
   static func limits(mode: ImageLoadingMode, snapshot: ImageResourceSnapshot,
     storage: ImageStorageKind) -> ImageResourceLimits {
     // Hardware observations stay native; Rust owns the complete adaptive budget policy.
-    // If an unexpected ABI failure occurs, one visible load with no caches is safe.
-    (try? RustImageEngine.limits(mode: mode, snapshot: snapshot, storage: storage))
-      ?? ImageResourceLimits(totalConcurrentLoads: 1, renderCacheBytes: 0,
-        thumbnailCacheBytes: 0, prefetchCount: 0, prefetchDelayMilliseconds: 1_000,
-        visibleTaskPriority: .background, permitsSpeculation: false,
-        interLoadDelayMilliseconds: 150)
+    // This by-value boundary is total and performs no serialization or allocation.
+    RustImageEngine.limits(mode: mode, snapshot: snapshot, storage: storage)
   }
 }

@@ -60,6 +60,44 @@ struct SpaceTapState {
   mutating func reset() { isPending = false; wasUsed = false }
 }
 
+/// Locks one direction per physical gesture. Momentum cannot start a second
+/// action; vertical commands follow finger direction under either scroll setting.
+struct ViewerTrackpadSwipeState {
+  enum Action: Equatable { case horizontal(CGFloat), showInformation, hideInformation }
+  private enum Axis { case horizontal, vertical }
+  private var delta = CGSize.zero
+  private var axis: Axis?
+  private var triggered = false
+
+  mutating func reset() { delta = .zero; axis = nil; triggered = false }
+
+  mutating func update(delta value: CGSize, phase: NSEvent.Phase,
+    momentumPhase: NSEvent.Phase, inverted: Bool, allowsVertical: Bool) -> Action? {
+    if phase.contains(.began) || phase.contains(.mayBegin) { reset() }
+    guard momentumPhase.isEmpty else { return nil }
+    if phase.contains(.cancelled) { reset(); return nil }
+    defer { if phase.contains(.ended) { reset() } }
+    guard !triggered else { return nil }
+    delta.width += value.width
+    delta.height += value.height
+    if axis == nil, max(abs(delta.width), abs(delta.height)) >= 12 {
+      if abs(delta.width) > abs(delta.height) * 1.35 { axis = .horizontal }
+      else if abs(delta.height) > abs(delta.width) * 1.35 { axis = .vertical }
+    }
+    switch axis {
+    case .horizontal where abs(delta.width) >= 70:
+      triggered = true
+      return .horizontal(delta.width)
+    case .vertical where abs(delta.height) >= 70:
+      triggered = true
+      let fingerY = inverted ? -delta.height : delta.height
+      if allowsVertical, !phase.isEmpty { return fingerY > 0 ? .showInformation : .hideInformation }
+    default: break
+    }
+    return nil
+  }
+}
+
 /// 동적으로 바뀌는 단축키와 트랙패드·보조 마우스 입력을 AppKit 이벤트에서 받습니다.
 struct InputEventMonitor: NSViewRepresentable {
   let onKeyDown: @MainActor (NSEvent) -> Bool
@@ -67,6 +105,10 @@ struct InputEventMonitor: NSViewRepresentable {
   let onHorizontalSwipe: @MainActor (CGFloat) -> Void
   var canHandleSpaceTap: @MainActor () -> Bool = { false }
   var onSpaceTap: @MainActor () -> Void = {}
+  var canShowInformation: @MainActor () -> Bool = { false }
+  var onShowInformation: @MainActor () -> Void = {}
+  var onHideInformation: @MainActor () -> Bool = { false }
+  var onSmartMagnify: @MainActor () -> Bool = { false }
 
   func makeCoordinator() -> Coordinator {
     Coordinator(
@@ -74,7 +116,11 @@ struct InputEventMonitor: NSViewRepresentable {
       onPointerPan: onPointerPan,
       onHorizontalSwipe: onHorizontalSwipe,
       canHandleSpaceTap: canHandleSpaceTap,
-      onSpaceTap: onSpaceTap
+      onSpaceTap: onSpaceTap,
+      canShowInformation: canShowInformation,
+      onShowInformation: onShowInformation,
+      onHideInformation: onHideInformation,
+      onSmartMagnify: onSmartMagnify
     )
   }
 
@@ -91,6 +137,10 @@ struct InputEventMonitor: NSViewRepresentable {
     context.coordinator.onHorizontalSwipe = onHorizontalSwipe
     context.coordinator.canHandleSpaceTap = canHandleSpaceTap
     context.coordinator.onSpaceTap = onSpaceTap
+    context.coordinator.canShowInformation = canShowInformation
+    context.coordinator.onShowInformation = onShowInformation
+    context.coordinator.onHideInformation = onHideInformation
+    context.coordinator.onSmartMagnify = onSmartMagnify
   }
 
   static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
@@ -106,11 +156,15 @@ struct InputEventMonitor: NSViewRepresentable {
     var onHorizontalSwipe: @MainActor (CGFloat) -> Void
     var canHandleSpaceTap: @MainActor () -> Bool
     var onSpaceTap: @MainActor () -> Void
+    var canShowInformation: @MainActor () -> Bool
+    var onShowInformation: @MainActor () -> Void
+    var onHideInformation: @MainActor () -> Bool
+    var onSmartMagnify: @MainActor () -> Bool
     private var keyMonitor: Any?
     private var dragMonitor: Any?
     private var scrollMonitor: Any?
-    private var accumulatedHorizontalDelta: CGFloat = 0
-    private var swipeTriggered = false
+    private var smartMagnifyMonitor: Any?
+    private var swipe = ViewerTrackpadSwipeState()
     private var isSpacePressed = false
     private var spaceTap = SpaceTapState()
     private var resignObserver: NSObjectProtocol?
@@ -120,13 +174,21 @@ struct InputEventMonitor: NSViewRepresentable {
       onPointerPan: @escaping @MainActor (PanInputKind, CGSize) -> Bool,
       onHorizontalSwipe: @escaping @MainActor (CGFloat) -> Void,
       canHandleSpaceTap: @escaping @MainActor () -> Bool = { false },
-      onSpaceTap: @escaping @MainActor () -> Void = {}
+      onSpaceTap: @escaping @MainActor () -> Void = {},
+      canShowInformation: @escaping @MainActor () -> Bool = { false },
+      onShowInformation: @escaping @MainActor () -> Void = {},
+      onHideInformation: @escaping @MainActor () -> Bool = { false },
+      onSmartMagnify: @escaping @MainActor () -> Bool = { false }
     ) {
       self.onKeyDown = onKeyDown
       self.onPointerPan = onPointerPan
       self.onHorizontalSwipe = onHorizontalSwipe
       self.canHandleSpaceTap = canHandleSpaceTap
       self.onSpaceTap = onSpaceTap
+      self.canShowInformation = canShowInformation
+      self.onShowInformation = onShowInformation
+      self.onHideInformation = onHideInformation
+      self.onSmartMagnify = onSmartMagnify
       resignObserver = NotificationCenter.default.addObserver(
         forName: NSWindow.didResignKeyNotification, object: nil, queue: .main
       ) { [weak self] _ in
@@ -161,6 +223,13 @@ struct InputEventMonitor: NSViewRepresentable {
         if isSpacePressed { spaceTap.useForGesture() }
         return observeScroll(event) ? nil : event
       }
+      // macOS recognizes the trackpad's two-finger double tap independently of
+      // secondary clicks, so ordinary right-click menus remain available.
+      smartMagnifyMonitor = NSEvent.addLocalMonitorForEvents(matching: .smartMagnify) {
+        [weak self] event in
+        guard let self, contains(event) else { return event }
+        return handleSmartMagnify(modifiers: event.modifierFlags) ? nil : event
+      }
     }
 
     func handleKey(_ event: NSEvent, isTextInput: Bool, isControl: Bool = false) -> Bool {
@@ -189,7 +258,7 @@ struct InputEventMonitor: NSViewRepresentable {
       return onKeyDown(event)
     }
 
-    private func resetSpaceInput() { isSpacePressed = false; spaceTap.reset() }
+    private func resetSpaceInput() { isSpacePressed = false; spaceTap.reset(); swipe.reset() }
 
     func stopMonitoring() {
       resetSpaceInput()
@@ -209,6 +278,17 @@ struct InputEventMonitor: NSViewRepresentable {
         NSEvent.removeMonitor(scrollMonitor)
         self.scrollMonitor = nil
       }
+      if let smartMagnifyMonitor {
+        NSEvent.removeMonitor(smartMagnifyMonitor)
+        self.smartMagnifyMonitor = nil
+      }
+    }
+
+    func handleSmartMagnify(modifiers: NSEvent.ModifierFlags = []) -> Bool {
+      guard modifiers.intersection([.command, .option, .control, .shift]).isEmpty else { return false }
+      spaceTap.useForGesture()
+      swipe.reset()
+      return onSmartMagnify()
     }
 
     private func observeDrag(_ event: NSEvent) -> Bool {
@@ -242,35 +322,28 @@ struct InputEventMonitor: NSViewRepresentable {
     }
 
     private func observeScroll(_ event: NSEvent) -> Bool {
-      guard event.hasPreciseScrollingDeltas else { return false }
+      handleScroll(delta: CGSize(width: event.scrollingDeltaX, height: event.scrollingDeltaY),
+        phase: event.phase, momentumPhase: event.momentumPhase,
+        precise: event.hasPreciseScrollingDeltas, inverted: event.isDirectionInvertedFromDevice,
+        modifiers: event.modifierFlags)
+    }
 
-      let panDelta = CGSize(width: event.scrollingDeltaX, height: event.scrollingDeltaY)
-      if onPointerPan(.trackpadScroll, panDelta) {
-        accumulatedHorizontalDelta = 0
-        swipeTriggered = false
+    func handleScroll(delta: CGSize, phase: NSEvent.Phase, momentumPhase: NSEvent.Phase,
+      precise: Bool, inverted: Bool, modifiers: NSEvent.ModifierFlags = []) -> Bool {
+      guard precise else { swipe.reset(); return false }
+      if onPointerPan(.trackpadScroll, delta) {
+        swipe.reset()
         return true
       }
-
-      guard
-        abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) * 1.35
-      else {
-        return false
-      }
-
-      if event.phase.contains(.began) {
-        accumulatedHorizontalDelta = 0
-        swipeTriggered = false
-      }
-
-      accumulatedHorizontalDelta += event.scrollingDeltaX
-      if !swipeTriggered, abs(accumulatedHorizontalDelta) >= 70 {
-        swipeTriggered = true
-        onHorizontalSwipe(accumulatedHorizontalDelta)
-      }
-
-      if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
-        accumulatedHorizontalDelta = 0
-        swipeTriggered = false
+      let plain = modifiers.intersection([.command, .option, .control, .shift]).isEmpty
+      switch swipe.update(delta: delta, phase: phase, momentumPhase: momentumPhase,
+        inverted: inverted, allowsVertical: plain && canShowInformation()) {
+      case .horizontal(let amount): onHorizontalSwipe(amount)
+      case .showInformation:
+        onShowInformation()
+        return true
+      case .hideInformation: return onHideInformation()
+      case nil: break
       }
       return false
     }

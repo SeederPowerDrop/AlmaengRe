@@ -11,7 +11,7 @@
 "destination.none" = "コピー先または移動先のフォルダを選択してください。";
 "preview.title" = "操作のプレビュー";
 "preview.source" = "元のファイル";
-"preview.destination" = "保存先の名前";
+"preview.destination" = "保存名";
 "copy.help" = "選択した元のファイルをそのままコピーします。同じ名前のファイルがある場合は、末尾に番号を付けて保存します。";
 "move.help" = "選択した元のファイルを指定のフォルダに移動します。同じ名前のファイルがある場合は、末尾に番号を付けて保存します。";
 "trash.help" = "選択したファイルをMacのゴミ箱に入れます。ゴミ箱から元に戻すことができます。";
@@ -41,3 +41,27 @@
 "status.completed" = "完了 %d個・失敗 %d個";
 "status.cancelled" = "操作をキャンセルしました。完了したファイルの操作はそのまま保持されます。";
 "result.remaining" = "未処理のファイル: %d個";
+
+"trash.confirm" = "選択した%d個のファイルをゴミ箱に移動しますか？";
+"trash.skipThisRun" = "今回の起動中は再確認しない";
+"trash.skipThisRun.help" = "アルメンReを終了して再度起動すると、削除の確認が再び表示されます。";
+
+"preview.view" = "表示";
+"preview.gallery" = "ギャラリー";
+"preview.list" = "リスト";
+"preview.details" = "詳細";
+"preview.sort" = "並べ替え";
+"preview.name" = "名前";
+"preview.modified" = "変更日";
+"preview.created" = "作成日";
+"preview.size" = "サイズ";
+"preview.kind" = "種類";
+"preview.ascending" = "昇順";
+"preview.descending" = "降順";
+"preview.information" = "選択したファイルの情報";
+"preview.dimensions" = "画像サイズ";
+"preview.captured" = "撮影日時";
+"preview.camera" = "カメラ";
+"preview.lens" = "レンズ";
+"preview.metadataUnavailable" = "追加情報を読み取れませんでした。";
+"preview.path" = "ファイルの場所";

@@ -25,6 +25,84 @@ pub struct Limits {
     permits_speculation: bool,
     inter_load_delay_milliseconds: i64,
 }
+/// Allocation-free C ABI for the scheduling hot path. Integer tags are stable
+/// across Swift/C/Rust; unknown mode/storage tags select conservative defaults.
+/// The JSON interface remains an independent transport oracle for parity tests.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ResourcePolicyInput {
+    pub physical_memory: u64,
+    pub active_processor_count: i64,
+    pub cpu_busy_fraction: f64, // NaN means unavailable; infinities are also ignored.
+    pub mode: u32,              // 0 slow, 1 normal, 2 comfortable, 3 priority
+    pub storage: u32,           // 0 unknown, 1 internal SSD, 2 external, 3 removable, 4 network
+    pub apple_silicon: u32,
+    pub is_app_active: u32,
+    pub low_power_mode: u32,
+    pub thermal: i32,
+    pub memory_pressure: i32,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ResourceLimits {
+    pub total_concurrent_loads: i64,
+    pub render_cache_bytes: u64,
+    pub thumbnail_cache_bytes: u64,
+    pub prefetch_count: i64,
+    pub prefetch_delay_milliseconds: i64,
+    pub inter_load_delay_milliseconds: i64,
+    pub visible_task_priority: u32, // 0 background, 1 utility, 2 userInitiated
+    pub permits_speculation: u32,
+}
+
+/// All inputs and results are by value; no pointers, ownership transfer, callbacks
+/// or heap allocations cross this boundary. Reuse the canonical policy below.
+#[unsafe(no_mangle)]
+pub extern "C" fn am_resource_limits(input: ResourcePolicyInput) -> ResourceLimits {
+    let mode = match input.mode {
+        1 => "normal",
+        2 => "comfortable",
+        3 => "priority",
+        _ => "slow",
+    };
+    let storage = match input.storage {
+        1 => "internalSSD",
+        2 => "external",
+        3 => "removable",
+        4 => "network",
+        _ => "unknown",
+    };
+    let snapshot = Snapshot {
+        physical_memory: input.physical_memory,
+        active_processor_count: input.active_processor_count,
+        apple_silicon: input.apple_silicon != 0,
+        is_app_active: input.is_app_active != 0,
+        low_power_mode: input.low_power_mode != 0,
+        thermal: input.thermal,
+        memory_pressure: input.memory_pressure,
+        cpu_busy_fraction: input
+            .cpu_busy_fraction
+            .is_finite()
+            .then_some(input.cpu_busy_fraction),
+    };
+    let limits = adaptive(mode, &snapshot, storage);
+    ResourceLimits {
+        total_concurrent_loads: limits.total_concurrent_loads,
+        render_cache_bytes: limits.render_cache_bytes,
+        thumbnail_cache_bytes: limits.thumbnail_cache_bytes,
+        prefetch_count: limits.prefetch_count,
+        prefetch_delay_milliseconds: limits.prefetch_delay_milliseconds,
+        inter_load_delay_milliseconds: limits.inter_load_delay_milliseconds,
+        visible_task_priority: match limits.visible_task_priority {
+            "userInitiated" => 2,
+            "utility" => 1,
+            _ => 0,
+        },
+        permits_speculation: u32::from(limits.permits_speculation),
+    }
+}
+
 fn cache(maximum: u64, memory: u64, fraction: u64) -> u64 {
     (maximum * MIB).min(memory / fraction)
 }
@@ -204,6 +282,47 @@ pub extern "C" fn am_preview_pixels(value: i64) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn value_abi_layout_and_conservative_unknown_tags() {
+        assert_eq!(std::mem::size_of::<ResourcePolicyInput>(), 56);
+        assert_eq!(std::mem::size_of::<ResourceLimits>(), 56);
+        assert_eq!(std::mem::offset_of!(ResourcePolicyInput, mode), 24);
+        assert_eq!(
+            std::mem::offset_of!(ResourcePolicyInput, memory_pressure),
+            48
+        );
+        assert_eq!(
+            std::mem::offset_of!(ResourceLimits, visible_task_priority),
+            48
+        );
+        let input = ResourcePolicyInput {
+            physical_memory: u64::MAX,
+            active_processor_count: i64::MAX,
+            cpu_busy_fraction: f64::NAN,
+            mode: u32::MAX,
+            storage: u32::MAX,
+            apple_silicon: 1,
+            is_app_active: 1,
+            low_power_mode: 0,
+            thermal: 0,
+            memory_pressure: 0,
+        };
+        let limits = am_resource_limits(input);
+        assert_eq!(limits.total_concurrent_loads, 1);
+        assert_eq!(limits.permits_speculation, 0);
+        assert_eq!(limits.visible_task_priority, 0);
+        assert!(limits.render_cache_bytes <= 64 * MIB);
+        for cpu in [f64::INFINITY, f64::NEG_INFINITY, -1.0] {
+            assert_eq!(
+                am_resource_limits(ResourcePolicyInput {
+                    cpu_busy_fraction: cpu,
+                    ..input
+                }),
+                limits
+            );
+        }
+    }
+
     #[test]
     fn pixel_and_memory_bounds() {
         assert_eq!(am_decode_concurrency(4 * GIB, 20, true), 1);

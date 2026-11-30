@@ -34,3 +34,16 @@
 "clear" = "조건 지우기";
 "cancel" = "취소";
 "apply" = "적용";
+
+/* Per-folder collection preferences */
+"folderMemory.title" = "폴더별 보기 기억";
+"folderMemory.help" = "정렬은 폴더마다 항상 기억합니다. 켜진 필터는 폴더를 다시 열 때 마지막 값을 복원하며, 꺼진 필터는 해제된 상태로 엽니다.";
+"folderMemory.formats" = "형식 필터 복원";
+"folderMemory.search" = "상세검색 조건 복원";
+"folderMemory.marks" = "분류필터 복원";
+
+/* Overview file activation */
+"overview.open.setting" = "더블클릭 동작";
+"overview.open.viewer" = "뷰어로 열기";
+"overview.open.focus" = "집중 보기로 열기";
+"overview.open.spaceHelp" = "Space는 항상 선택한 파일을 뷰어의 한 장 보기로 엽니다.";

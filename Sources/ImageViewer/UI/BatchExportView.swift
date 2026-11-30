@@ -177,9 +177,7 @@ struct BatchExportView: View {
       HStack {
         Spacer()
         if let result {
-          Button(BatchResizeL10n.text("완료한 파일 공유…")) {
-            FileSharingService.shared.share(urls: result.completed.map(\.destinationURL))
-          }.disabled(result.completed.isEmpty)
+          FileShareDestinationMenu(urls: result.completed.map(\.destinationURL))
           Button("저장 폴더 보기") {
             if let destinationFolder { NSWorkspace.shared.open(destinationFolder) }
           }

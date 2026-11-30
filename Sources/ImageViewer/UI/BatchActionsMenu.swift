@@ -79,10 +79,12 @@ struct BatchQuickActionsView: View {
   var layout: Layout = .labels
 
   private enum Action: String, CaseIterable {
-    case classify, rename, export, watermark, share
+    case multiple, rename, copy, classify, export, watermark, share
 
     var symbol: String {
       switch self {
+      case .multiple: "square.grid.2x2"
+      case .copy: "doc.on.doc"
       case .classify: "tag"
       case .rename: "pencil.line"
       case .export: "photo.on.rectangle.angled"
@@ -91,14 +93,21 @@ struct BatchQuickActionsView: View {
       }
     }
 
-    var title: String { BatchActionsL10n.text("quick.\(rawValue)") }
+    var title: String {
+      switch self {
+      case .multiple: BatchActionsL10n.text("selection.view.multiple")
+      case .copy: FileOperationsL10n.text("copy.apply")
+      default: BatchActionsL10n.text("quick.\(rawValue)")
+      }
+    }
   }
 
   var body: some View {
     Group {
       if layout == .twoRows {
         Grid(horizontalSpacing: 6, verticalSpacing: 6) {
-          GridRow { actionButton(.classify); actionButton(.rename) }
+          GridRow { actionButton(.multiple); actionButton(.rename) }
+          GridRow { actionButton(.copy); actionButton(.classify) }
           GridRow { actionButton(.export); actionButton(.watermark) }
           GridRow { actionButton(.share); fileManagementMenu }
         }
@@ -109,7 +118,7 @@ struct BatchQuickActionsView: View {
         }
       }
     }
-    .buttonStyle(ViewerActionButtonStyle())
+    .buttonStyle(ViewerActionButtonStyle(compact: true))
     .fixedSize(horizontal: true, vertical: true)
   }
 
@@ -125,7 +134,7 @@ struct BatchQuickActionsView: View {
         }
       }
       .lineLimit(1)
-      .viewerFrame(height: 38)
+      .viewerFrame(height: 28)
     }
     .menuStyle(.borderlessButton)
     .fixedSize()
@@ -138,6 +147,8 @@ struct BatchQuickActionsView: View {
   private func actionButton(_ action: Action) -> some View {
     Button {
       switch action {
+      case .multiple: store.viewSelectedFiles(together: true)
+      case .copy: store.presentFileOperation(.copy)
       case .classify: store.presentSelectionClassification()
       case .rename: store.presentBatchRename()
       case .export: store.presentBatchExport()
@@ -154,7 +165,7 @@ struct BatchQuickActionsView: View {
         }
       }
       .lineLimit(1)
-      .viewerFrame(height: 38)
+      .viewerFrame(height: 28)
     }
     .disabled(isDisabled(action))
     .help(action.title)
@@ -164,6 +175,10 @@ struct BatchQuickActionsView: View {
 
   private func isDisabled(_ action: Action) -> Bool {
     switch action {
+    case .multiple:
+      !store.canViewSelectedFiles || !store.showsOverviewSelectionActions
+    case .copy:
+      !store.canPerformFileOperation(.copy)
     case .classify:
       !store.canStartBatchOperation || !store.canTogglePhotoMarking
     case .rename:
@@ -227,6 +242,12 @@ struct BatchAssetContextMenu: View {
       Label(BatchActionsL10n.text("share.menu"), systemImage: "square.and.arrow.up")
     }
     .disabled(!store.canStartBatchOperation(urls: [url]))
+    Button {
+      store.openSelectedFilesWithApplication(urls: store.selectedURLs.contains(url) ? store.selectedURLs : [url])
+    } label: {
+      Label(BatchActionsL10n.text("share.application"), systemImage: "arrow.up.forward.app")
+    }
+    .disabled(!store.canStartBatchOperation(urls: store.selectedURLs.contains(url) ? store.selectedURLs : [url]))
   }
 
   private var isReadOnlySelection: Bool {

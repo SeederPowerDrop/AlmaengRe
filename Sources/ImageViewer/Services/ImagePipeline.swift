@@ -91,6 +91,7 @@ actor ImagePipeline {
   private var resourceRevision: UInt64 = 0
   private var registeredCacheClient = false
   private var favorsFinalViewerFrames = false
+  private var favorsUneditedRAWFrames = false
 
   init(maxConcurrentDecodes: Int? = nil, governor: ImageResourceGovernor? = nil,
     reusesDecodedInputs: Bool = true, preparesUneditedRAWInputs: Bool = false,
@@ -254,17 +255,21 @@ actor ImagePipeline {
   }
 
   /// Larger visible pages retain two settled pages within the same total budget.
-  /// Single-image and editing callers keep their larger working-input allowance.
-  func setViewerVisibleItemCount(_ count: Int) {
+  /// Unedited single RAWs need no editing intermediates: use that share for
+  /// completed HDR frames instead, without increasing the combined allowance.
+  func setViewerVisibleItemCount(_ count: Int, prefersUneditedRAWFrames: Bool = false) {
     guard !Task.isCancelled else { return }
     let favorsFinalFrames = count > 4
-    guard favorsFinalViewerFrames != favorsFinalFrames else { return }
+    let favorsRAWFrames = count == 1 && prefersUneditedRAWFrames
+    guard favorsFinalViewerFrames != favorsFinalFrames
+      || favorsUneditedRAWFrames != favorsRAWFrames else { return }
     favorsFinalViewerFrames = favorsFinalFrames
+    favorsUneditedRAWFrames = favorsRAWFrames
     allocateCacheBudget(cacheSnapshot().byteLimit)
   }
 
   private func allocateCacheBudget(_ budget: Int) {
-    let inputShare = favorsFinalViewerFrames ? budget / 4 : budget / 2
+    let inputShare = favorsUneditedRAWFrames ? 0 : favorsFinalViewerFrames ? budget / 4 : budget / 2
     let inputBudget = reusesDecodedInputs ? min(64 * ImageLoadingPolicy.mebibyte, inputShare) : 0
     decodedInputs.setCostLimit(inputBudget)
     cache.costLimit = budget - inputBudget
@@ -290,9 +295,16 @@ actor ImagePipeline {
     // Repartition this allowance according to the actual visible page.
     allocateCacheBudget(budget)
     if smaller {
-      generation &+= 1
-      cache.removeAll()
-      decodedInputs.removeAll()
+      // Ordinary contraction already evicted the least recently used entries.
+      // Preserve the exact pixels that fit the smaller allowance. In-flight
+      // results can only enter this same bounded cache, never its old budget.
+      // Zero-budget pressure invalidates generations so a late decode cannot
+      // repopulate the cache even if the budget recovers before it completes.
+      if budget == 0 {
+        generation &+= 1
+        cache.removeAll()
+        decodedInputs.removeAll()
+      }
       await clearDecoderCaches()
     }
   }
@@ -599,8 +611,9 @@ private actor ImageDecoder {
     existingRenderer?.context.clearCaches()
     existingSoftwareContext?.clearCaches()
     // clearCaches() can leave a context's large Metal workspaces allocated.
-    // Explicit purge/pressure already invalidates the pixel caches; release the
-    // idle contexts too. They are rebuilt lazily by the next actual render.
+    // Pixel caches have already been trimmed or invalidated; release the idle
+    // contexts too. Retained immutable frames remain valid independently.
+    // Contexts are rebuilt lazily by the next actual render.
     if releasesRenderContextsOnPurge {
       existingRenderer = nil
       existingSoftwareContext = nil

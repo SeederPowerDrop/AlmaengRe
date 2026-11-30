@@ -108,18 +108,6 @@ struct RootView: View {
 
         ToolbarItemGroup(placement: .primaryAction) {
 
-          Button { store.togglePhotoMarking() } label: {
-            Label(PhotoMarkL10n.text(store.isPhotoMarking ? "mode.on" : "mode.off"),
-              systemImage: store.isPhotoMarking ? "tag.fill" : "tag")
-              .foregroundStyle(store.isPhotoMarking ? ViewerTheme.accent : Color.primary)
-          }
-          .labelStyle(.titleAndIcon)
-          .buttonStyle(ViewerToolButtonStyle(isSelected: store.isPhotoMarking))
-          .help(PhotoMarkL10n.text("mode.detailHelp"))
-          .accessibilityLabel(PhotoMarkL10n.text("mode.title"))
-          .accessibilityValue(L10n.text(store.isPhotoMarking ? "선택됨" : "선택 안 됨"))
-          .disabled(!store.canTogglePhotoMarking)
-
           Button {
             store.prefersHDR.toggle()
           } label: {
@@ -133,6 +121,8 @@ struct RootView: View {
           .help(L10n.text(store.prefersHDR ? "HDR 출력 켜짐" : "HDR 출력 꺼짐"))
 
           if store.presentationMode != .folderComparison {
+          FileTransferToolbarControls(store: store)
+
           thumbnailPlacementMenu
 
           Button {
@@ -183,7 +173,11 @@ struct RootView: View {
       case .watermark: BatchExportView(store: store, startsWithWatermark: true)
       case .fileOperation:
         if let request = store.fileOperationRequest {
-          BatchFileOperationSheet(store: store, request: request)
+          if request.operation == .trash {
+            TrashConfirmationSheet(store: store, request: request)
+          } else {
+            BatchFileOperationSheet(store: store, request: request)
+          }
         }
       }
     }
@@ -374,7 +368,9 @@ struct RootView: View {
           ViewerFrameLayoutMenu(layout: store.frameLayout, count: store.visibleAssets.count)
         }
       }
-      BatchActionsMenu(store: store, compact: true)
+      if store.presentationMode != .overview {
+        BatchActionsMenu(store: store, compact: true)
+      }
       if store.presentationMode != .map {
         Button { store.toggleFocusMode() } label: { Image(systemName: "viewfinder") }
           .buttonStyle(ViewerToolButtonStyle())
@@ -428,9 +424,13 @@ struct RootView: View {
           store.navigatePage(delta < 0 ? 1 : -1)
         },
         canHandleSpaceTap: {
-          (store.canToggleViewerMediaPlayback || store.canToggleImageFocus) && !shortcuts.hasPlainSpaceBinding
+          store.canHandleViewerSpaceTap && !shortcuts.hasPlainSpaceBinding
         },
-        onSpaceTap: { store.handleViewerSpaceTap() }
+        onSpaceTap: { store.handleViewerSpaceTap() },
+        canShowInformation: { store.canShowViewerInformationWithSwipe },
+        onShowInformation: { store.showViewerInformationWithSwipe() },
+        onHideInformation: { store.hideViewerInformationWithSwipe() },
+        onSmartMagnify: { store.fitViewerImageWithSmartMagnify() }
       )
     }
   }

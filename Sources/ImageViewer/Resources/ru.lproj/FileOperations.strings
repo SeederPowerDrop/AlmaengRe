@@ -11,7 +11,7 @@
 "destination.none" = "Выберите папку для копирования или перемещения файлов.";
 "preview.title" = "Предпросмотр";
 "preview.source" = "Исходный файл";
-"preview.destination" = "Имя в папке назначения";
+"preview.destination" = "Итоговое имя";
 "copy.help" = "Копирует выбранные исходные файлы без изменений. Если имя уже существует, в конец имени добавляется номер.";
 "move.help" = "Перемещает выбранные исходные файлы в папку назначения. Если имя уже существует, в конец имени добавляется номер.";
 "trash.help" = "Перемещает выбранные файлы в Корзину Mac. Их можно восстановить из Корзины.";
@@ -41,3 +41,27 @@
 "status.completed" = "Готово: %d · Ошибок: %d";
 "status.cancelled" = "Операция отменена. Уже выполненные действия с файлами сохраняются.";
 "result.remaining" = "Не обработано файлов: %d";
+
+"trash.confirm" = "Переместить выбранные файлы (%d) в Корзину?";
+"trash.skipThisRun" = "Больше не спрашивать до выхода из приложения";
+"trash.skipThisRun.help" = "Подтверждение удаления появится снова после выхода и повторного запуска AlmaengRe.";
+
+"preview.view" = "Вид";
+"preview.gallery" = "Галерея";
+"preview.list" = "Список";
+"preview.details" = "Подробно";
+"preview.sort" = "Сортировка";
+"preview.name" = "Имя";
+"preview.modified" = "Изменён";
+"preview.created" = "Создан";
+"preview.size" = "Размер";
+"preview.kind" = "Тип";
+"preview.ascending" = "По возрастанию";
+"preview.descending" = "По убыванию";
+"preview.information" = "Сведения о выбранном файле";
+"preview.dimensions" = "Размеры изображения";
+"preview.captured" = "Дата съёмки";
+"preview.camera" = "Камера";
+"preview.lens" = "Объектив";
+"preview.metadataUnavailable" = "Не удалось прочитать дополнительные сведения.";
+"preview.path" = "Расположение файла";

@@ -24,3 +24,22 @@
 "selection.view.active" = "選択した%d件を表示中";
 "selection.view.return" = "一覧に戻る";
 "selection.view.help" = "選択したファイル内だけを移動します。戻ると元の選択と一覧の位置が復元されます。";
+
+/* Sharing originals and exported copies */
+"share.title" = "ファイルを共有";
+"share.original" = "元のファイルを共有";
+"share.originalHelp" = "元のファイルをそのまま共有します。このアプリでの調整を含めるにはコピーを書き出してください。";
+"share.system" = "macOSで共有…";
+"share.airdrop" = "AirDrop…";
+"share.application" = "ほかのアプリで開く…";
+"share.applicationHelp" = "Lightroomなど、ファイルを開くアプリを選べます。必要に応じてFinderからファイルをドラッグしてください。";
+"share.servicesHelp" = "KakaoTalkなどの共有拡張を持つアプリはmacOSの共有メニューから選びます。表示先は、このMacにインストールされたアプリと共有対応状況により異なります。";
+"share.export" = "コピーを書き出して共有…";
+"share.exportHelp" = "形式・サイズ・調整を適用して選んだフォルダにコピーを保存し、完了画面で共有先を選びます。";
+"share.photosOnly" = "写真のコピーを書き出すには写真だけを選択してください。動画・音声は元のファイルを共有できます。";
+"share.reveal" = "Finderでファイルを表示";
+"share.chooseApp" = "ファイルを開くアプリを選択してください。";
+"share.airdropUnavailable" = "これらのファイルではAirDropを利用できません。";
+
+"share.toolbar" = "共有";
+"export.toolbar" = "変換・書き出し…";

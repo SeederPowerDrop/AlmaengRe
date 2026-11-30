@@ -24,3 +24,22 @@
 "selection.view.active" = "Đang xem %d tệp đã chọn";
 "selection.view.return" = "Trở về tổng quan";
 "selection.view.help" = "Chỉ duyệt trong các tệp đã chọn. Khi trở về, giữ nguyên lựa chọn và vị trí trong danh sách.";
+
+/* Sharing originals and exported copies */
+"share.title" = "Chia sẻ tệp";
+"share.original" = "Chia sẻ tệp gốc";
+"share.originalHelp" = "Chia sẻ nguyên trạng tệp gốc. Xuất bản sao để áp dụng các điều chỉnh trong ứng dụng này.";
+"share.system" = "Chia sẻ macOS…";
+"share.airdrop" = "AirDrop…";
+"share.application" = "Mở bằng ứng dụng khác…";
+"share.applicationHelp" = "Chọn ứng dụng như Lightroom để mở tệp. Khi cần, bạn cũng có thể kéo tệp từ Finder.";
+"share.servicesHelp" = "Chọn ứng dụng có tiện ích chia sẻ như KakaoTalk từ menu Chia sẻ của macOS. Đích đến tùy thuộc ứng dụng đã cài trên máy Mac và khả năng chia sẻ của chúng.";
+"share.export" = "Xuất bản sao rồi chia sẻ…";
+"share.exportHelp" = "Áp dụng định dạng, kích thước và điều chỉnh, lưu bản sao vào thư mục đã chọn, rồi chọn đích trên màn hình hoàn tất.";
+"share.photosOnly" = "Chỉ chọn ảnh để xuất bản sao ảnh. Video và âm thanh có thể chia sẻ dưới dạng tệp gốc.";
+"share.reveal" = "Hiện tệp trong Finder";
+"share.chooseApp" = "Chọn ứng dụng để mở tệp.";
+"share.airdropUnavailable" = "Không thể dùng AirDrop cho các tệp này.";
+
+"share.toolbar" = "Chia sẻ";
+"export.toolbar" = "Chuyển đổi và xuất…";

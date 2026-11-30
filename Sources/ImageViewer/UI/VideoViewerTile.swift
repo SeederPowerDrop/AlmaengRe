@@ -479,7 +479,7 @@ private struct VideoTileStudyActions: View {
         ForEach([0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4], id: \.self) { rate in
           Text(rate.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(rate)
         }
-      }
+      }.pickerStyle(.inline).labelsHidden()
     } label: {
       if inMenu {
         Text(MotionMediaL10n.text("study.speed"))

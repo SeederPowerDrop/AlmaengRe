@@ -24,3 +24,22 @@
 "selection.view.active" = "正在查看所选的%d个文件";
 "selection.view.return" = "返回总览";
 "selection.view.help" = "仅浏览所选文件。返回后保留原来的选择和列表位置。";
+
+/* Sharing originals and exported copies */
+"share.title" = "共享文件";
+"share.original" = "共享原始文件";
+"share.originalHelp" = "按原样共享原始文件。要包含在此应用中进行的调整，请导出副本。";
+"share.system" = "macOS 共享…";
+"share.airdrop" = "AirDrop…";
+"share.application" = "用其他应用打开…";
+"share.applicationHelp" = "选择 Lightroom 等应用打开文件。也可根据需要从 Finder 中拖放文件。";
+"share.servicesHelp" = "KakaoTalk 等提供共享扩展的应用可在 macOS 共享菜单中选择。可用目标取决于此 Mac 上安装的应用及其共享支持。";
+"share.export" = "导出副本后共享…";
+"share.exportHelp" = "应用格式、尺寸和调整，将副本保存到所选文件夹，然后在完成界面选择共享目标。";
+"share.photosOnly" = "要导出照片副本，请仅选择照片。视频和音频可以原始文件形式共享。";
+"share.reveal" = "在 Finder 中显示文件";
+"share.chooseApp" = "请选择用于打开文件的应用。";
+"share.airdropUnavailable" = "这些文件无法使用 AirDrop。";
+
+"share.toolbar" = "共享";
+"export.toolbar" = "转换与导出…";
