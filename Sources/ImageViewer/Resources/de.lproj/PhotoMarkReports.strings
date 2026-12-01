@@ -17,7 +17,7 @@
 
 "export.title" = "CSV exportieren…";
 "export.countFormat" = "Derzeit markierte Dateien: %d";
-"export.detail" = "Exportiert alle gespeicherten Markierungen: Dateispeicherorte, aktuelle Markierungen mit Datum sowie die zwei vorherigen Markierungen mit Datum.";
+"export.detail" = "Exportiert alle klassifizierten Dateien mit Namen, Pfad, Erweiterung, zuletzt bekannter Größe und den drei letzten Klassifizierungen samt Datum einschließlich des aktuellen Zustands.";
 "export.historyHint" = "Markierungsdaten und Verläufe, die frühere Versionen nicht gespeichert haben, werden als „Nicht erfasst“ angezeigt.";
 "export.progress" = "CSV wird gespeichert…";
 "export.successFormat" = "Markierungen für %d Dateien als CSV gespeichert.";
@@ -38,3 +38,9 @@
 "csv.unavailable" = "Prüfung erforderlich";
 "csv.unknown" = "Nicht erfasst";
 "csv.none" = "Keine Markierung";
+"csv.fullPath" = "Vollständiger Dateipfad";
+"csv.fileExtension" = "Erweiterung";
+"csv.sizeBytes" = "Größe (Bytes)";
+"csv.size" = "Größe";
+"export.currentTitle" = "Aktuelle Ergebnisse als CSV…";
+"export.currentHelp" = "Exportiert klassifizierte Dateien des aktuellen Ordners und der Filter in der angezeigten Sortierreihenfolge.";

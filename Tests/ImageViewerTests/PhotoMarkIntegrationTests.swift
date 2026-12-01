@@ -245,6 +245,85 @@ struct PhotoMarkIntegrationTests {
     #expect(store.assets.map(\.url) == photos.map(\.url))
   }
 
+  @Test("12개 분류 각각에서 확장자·상세 조건·정렬을 조합하고 몽땅보기와 재실행에 유지한다")
+  func classifiedBrowsingCombinesFiltersAndRestores() async throws {
+    let fixture = try Fixture()
+    let store = fixture.makeStore()
+    defer { cleanup(store, fixture: fixture) }
+    let folder = try fixture.makeFolder("Classified", names: [])
+    let smallJPEG = try fixture.jpeg(width: 8)
+    let largeJPEG = try fixture.jpeg(width: 16)
+    for slot in PhotoMarkSlot.allCases {
+      try fixture.png.write(to: folder.appendingPathComponent("01-\(slot.rawValue).png"))
+      try largeJPEG.write(to: folder.appendingPathComponent("02-\(slot.rawValue).jpg"))
+      try smallJPEG.write(to: folder.appendingPathComponent("03-\(slot.rawValue).jpg"))
+    }
+    try fixture.png.write(to: folder.appendingPathComponent("unmarked.png"))
+    await store.photoMarks.waitUntilReady()
+    store.open(urls: [folder])
+    try await ready(store)
+    let originals = store.allAssets
+    try #require(originals.count == 37)
+    for slot in PhotoMarkSlot.allCases {
+      store.photoMarks.set(slot, enabled: true, for: originals.filter {
+        $0.url.deletingPathExtension().lastPathComponent.hasSuffix("-\(slot.rawValue)")
+      })
+    }
+    try #require(await store.photoMarks.flushAsync())
+    store.presentationMode = .overview
+    for slot in PhotoMarkSlot.allCases {
+      store.libraryQuery = LibraryQuery()
+      store.photoMarkFilter = PhotoMarkFilter(slots: [slot])
+      try await ready(store)
+      #expect(store.assets.map(\.filename) == ["01-\(slot.rawValue).png", "02-\(slot.rawValue).jpg", "03-\(slot.rawValue).jpg"])
+      store.libraryQuery.fileExtensions = ["jpg"]
+      store.libraryQuery.sort = .nameDescending
+      try await ready(store)
+      #expect(store.assets.map(\.filename) == ["03-\(slot.rawValue).jpg", "02-\(slot.rawValue).jpg"])
+      store.libraryQuery.sort = .widthAscending
+      try await ready(store)
+      #expect(store.assets.map(\.filename) == ["03-\(slot.rawValue).jpg", "02-\(slot.rawValue).jpg"])
+      store.libraryQuery.sort = .widthDescending
+      try await ready(store)
+      #expect(store.assets.map(\.filename) == ["02-\(slot.rawValue).jpg", "03-\(slot.rawValue).jpg"])
+      store.libraryQuery.searchFilters.minimumBytes = 1
+      store.libraryQuery.searchFilters.maximumBytes = 0
+      try await ready(store)
+      #expect(store.assets.isEmpty && store.allAssets.count == 37)
+      #expect(store.photoMarkFilter.slots == [slot])
+      store.libraryQuery.searchFilters.maximumBytes = nil
+      store.libraryQuery.searchText = "03-*"
+      try await ready(store)
+      #expect(store.assets.map(\.filename) == ["03-\(slot.rawValue).jpg"])
+      store.libraryQuery.searchText = ""
+      try await ready(store)
+      let orderedIDs = store.assets.map(\.id)
+      store.presentationMode = .viewer
+      store.setImagesPerPage(5)
+      #expect(store.assets.map(\.id) == orderedIDs && store.visibleAssets.count == 2)
+      store.presentationMode = .overview
+      #expect(store.assets.map(\.id) == orderedIDs)
+    }
+
+    store.saveSessionNow()
+    let reopened = fixture.makeStore()
+    defer { reopened.saveSessionNow() }
+    reopened.open(urls: [folder])
+    try await ready(reopened)
+    #expect(reopened.photoMarkFilter == PhotoMarkFilter(slots: [.f]))
+    #expect(reopened.libraryQuery.fileExtensions == ["jpg"])
+    #expect(reopened.libraryQuery.sort == .widthDescending)
+    #expect(reopened.assets.map(\.filename) == ["02-f.jpg", "03-f.jpg"])
+    let csvURL = fixture.root.appendingPathComponent("classified-results.csv")
+    #expect(try await reopened.photoMarks.exportClassifications(to: csvURL, assets: reopened.assets) == 2)
+    let csv = try String(contentsOf: csvURL, encoding: .utf8)
+    #expect(csv.contains("02-f.jpg") && csv.contains("03-f.jpg") && !csv.contains("01-f.png"))
+    reopened.photoMarkFilter = PhotoMarkFilter()
+    try await ready(reopened)
+    #expect(reopened.assets.count == 24)
+    #expect(reopened.libraryQuery.fileExtensions == ["jpg"] && reopened.libraryQuery.sort == .widthDescending)
+  }
+
   @Test("실제 파일명 일괄 변경 뒤에도 사진 분류를 새 경로로 옮기고 재실행해 읽는다")
   func appRenameTransfersPersistentMarks() async throws {
     let fixture = try Fixture()
@@ -600,6 +679,15 @@ struct PhotoMarkIntegrationTests {
 
     @MainActor func makeStore() -> AppStore {
       AppStore(defaults: defaults, monitorsSystemResources: false, photoMarkDatabaseURL: database)
+    }
+
+    func jpeg(width: Int) throws -> Data {
+      let bitmap = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width,
+        pixelsHigh: width, bitsPerSample: 8, samplesPerPixel: 3, hasAlpha: false,
+        isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: width * 3, bitsPerPixel: 24))
+      let bytes = try #require(bitmap.bitmapData)
+      bytes.initialize(repeating: 96, count: bitmap.bytesPerRow * width)
+      return try #require(bitmap.representation(using: .jpeg, properties: [:]))
     }
 
     func makeFolder(_ name: String, names: [String]) throws -> URL {

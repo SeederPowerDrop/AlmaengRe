@@ -242,6 +242,10 @@ struct RootView: View {
                   .background(ViewerTheme.chromeGradient)
                 Divider()
               }
+              if store.photoMarkFilter.isActive {
+                PhotoMarkFilterScopeView(store: store, marks: store.photoMarks)
+                Divider()
+              }
               if store.presentationMode != .map && store.libraryQuery.geographicSelection != nil {
                 MapSelectionScopeView(store: store)
                 Divider()

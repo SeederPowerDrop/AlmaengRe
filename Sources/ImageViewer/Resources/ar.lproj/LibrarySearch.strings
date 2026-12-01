@@ -47,3 +47,10 @@
 "overview.open.viewer" = "فتح في العارض";
 "overview.open.focus" = "فتح في عرض التركيز";
 "overview.open.spaceHelp" = "يفتح مفتاح المسافة الملف النشط دائمًا في عرض العنصر الواحد في العارض.";
+
+/* Separate Space preview */
+"quickPreview.title" = "معاينة AlmaengRe";
+"quickPreview.setting" = "فتح نافذة معاينة مستقلة بمفتاح المسافة";
+"quickPreview.help" = "اضغط المسافة لفتح المعاينة أو إغلاقها، واستخدم الأسهم لتصفح الملفات. أوقف الخيار لاستعادة سلوك المسافة السابق. لاختصار المسافة المخصص الأولوية.";
+"quickPreview.previous" = "الملف السابق";
+"quickPreview.next" = "الملف التالي";

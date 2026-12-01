@@ -10,11 +10,11 @@
 "grid.play" = "Play";
 "grid.pause" = "Pause";
 "single.autoplay" = "Autoplay";
-"single.autoplay.help" = "In single view, videos and audio play after you stay on an item for about 0.15 seconds. Turn off to start with Play or Space. Sound is muted by default; use the sound button to enable it for this file or until the app quits.";
+"single.autoplay.help" = "In single view, videos and audio play after you stay on an item for about 0.15 seconds. Turn off to start with Play. Sound is muted by default; use the sound button to enable it for this file or until the app quits.";
 "single.shortcutHint" = "Space: play/pause · Sound: this file → keep on → mute";
 "single.setting" = "Single-view video and audio";
 "single.automatic" = "Autoplay after a short pause";
-"single.manual" = "Play with a click or Space";
+"single.manual" = "Click to play";
 "single.mute" = "Mute";
 "single.unmute" = "Enable Sound";
 "single.sound.help" = "Click to cycle through sound for this file, keep sound on until the app quits, and mute. Keeping sound on applies to new files and other views. Play and pause remain separate controls.";

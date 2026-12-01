@@ -151,3 +151,6 @@
 "filter.includeRule" = "含める分類の一致条件";
 "filter.includeSummaryFormat" = "含む：%@";
 "filter.excludeSummaryFormat" = "除外：%@";
+"filter.scopeTitle" = "分類結果を表示中";
+"filter.includeAnySummaryFormat" = "いずれかを含む · %@";
+"filter.includeAllSummaryFormat" = "すべてを含む · %@";

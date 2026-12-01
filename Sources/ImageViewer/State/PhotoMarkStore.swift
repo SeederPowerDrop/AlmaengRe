@@ -354,16 +354,27 @@ final class PhotoMarkStore: ObservableObject {
     return try await persistence.classificationRecords()
   }
 
-  func exportClassifications(to destination: URL) async throws -> Int {
-    let records = try await classificationRecords()
+  func exportClassifications(to destination: URL, assets: [ImageAsset]? = nil) async throws -> Int {
+    var records = try await classificationRecords()
+    if let assets {
+      let saved = Dictionary(uniqueKeysWithValues: records.map { ($0.assetID, $0) })
+      records = assets.compactMap { asset in
+        guard let record = saved[asset.photoMarkID] else { return nil }
+        return PhotoMarkClassificationRecord(assetID: record.assetID,
+          sourceURL: asset.archiveOrigin?.archiveURL ?? asset.url,
+          archiveEntryPath: asset.archiveOrigin?.entryPath, isUnavailable: record.isUnavailable,
+          current: record.current, previous: record.previous, byteCount: asset.byteCount ?? record.byteCount)
+      }
+    }
+    let snapshot = records
     let columns = PhotoMarkCSVExporter.Strings()
     let timeZone = TimeZone.current
     return try await Task.detached(priority: .userInitiated) {
       let access = destination.startAccessingSecurityScopedResource()
       defer { if access { destination.stopAccessingSecurityScopedResource() } }
-      let data = PhotoMarkCSVExporter.data(for: records, strings: columns, timeZone: timeZone)
+      let data = PhotoMarkCSVExporter.data(for: snapshot, strings: columns, timeZone: timeZone)
       try data.write(to: destination, options: .atomic)
-      return records.count
+      return snapshot.count
     }.value
   }
 

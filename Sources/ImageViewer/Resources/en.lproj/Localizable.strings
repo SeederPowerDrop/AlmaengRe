@@ -873,3 +873,14 @@
 "cache.usageHelp" = "RAM estimates reusable bitmap storage, rather than total app memory. Disk size is the sum of saved thumbnail files.";
 "cache.clearHelp" = "Clearing keeps your originals, settings and current view. Previews are recreated when needed.";
 "cache.clearFailed" = "Some disk cache files could not be cleared. Check the remaining size and try again.";
+
+// Memory cache profiles
+"cache.profile.title" = "Cache usage";
+"cache.profile.light" = "Light";
+"cache.profile.standard" = "Standard";
+"cache.profile.raw" = "RAW";
+"cache.profile.detail.light" = "Browse with a smaller memory footprint.";
+"cache.profile.detail.standard" = "Keep a balanced cache for the selected loading mode.";
+"cache.profile.detail.raw" = "Reuse more detailed images when browsing large RAW files back and forth.";
+"cache.profile.budget" = "Cache limits under normal conditions: detailed images %@ · thumbnails %@";
+"cache.profile.help" = "Memory is allocated as needed. This is not a limit on total app memory; caches shrink when the app is inactive or memory is under pressure. Original quality and disk cache size stay the same.";

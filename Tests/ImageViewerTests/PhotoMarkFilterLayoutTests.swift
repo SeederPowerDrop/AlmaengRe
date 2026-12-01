@@ -37,6 +37,34 @@ struct PhotoMarkFilterLayoutTests {
       name: "comparison-\(editsExclusions ? "exclude" : "include")", language: language, isDark: isDark)
   }
 
+  @Test("현재 분류 이름·조건과 해제 버튼은 좁은 창·사이드바 폭·집중 보기에서도 읽을 수 있다",
+    arguments: [false, true])
+  func activeScopeFits(isDark: Bool) async throws {
+    _ = NSApplication.shared
+    let suite = "PhotoMarkFilterScope.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    let store = AppStore(defaults: defaults, monitorsSystemResources: false, thumbnailDiskCache: nil)
+    defer { defaults.removePersistentDomain(forName: suite) }
+    await store.photoMarks.waitUntilReady()
+    store.photoMarks.setLabels([.s: "가족과 여행 · Family memories · ذكريات العائلة",
+      .a: "인화할 사진 · Photos à imprimer", .e: "검토 제외 · Exclude from review"])
+    let language = L10n.languageIdentifier
+    for (name, filter) in [
+      ("any", PhotoMarkFilter(slots: [.s, .a], excludedSlots: [.e])),
+      ("all", PhotoMarkFilter(slots: [.s, .a], matchesAll: true)),
+      ("unmarked", PhotoMarkFilter(unmarkedOnly: true)),
+    ] {
+      store.photoMarkFilter = filter
+      for width: CGFloat in [420, 700] {
+        try await capture(PhotoMarkFilterScopeView(store: store, marks: store.photoMarks),
+          width: width, maximumHeight: 350, name: "scope-\(name)-\(Int(width))",
+          language: language, isDark: isDark)
+      }
+    }
+    try await capture(PhotoMarkTrackingReportSheet(marks: store.photoMarks), width: 700,
+      maximumHeight: 780, name: "csv-report", language: language, isDark: isDark)
+  }
+
   private func capture<Content: View>(_ content: Content, width: CGFloat, maximumHeight: CGFloat,
     name: String, language: String, isDark: Bool) async throws {
     let gutter: CGFloat = 30

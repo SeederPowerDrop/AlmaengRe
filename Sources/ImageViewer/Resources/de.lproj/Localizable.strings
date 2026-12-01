@@ -873,3 +873,14 @@
 "cache.usageHelp" = "RAM schätzt den Speicher wiederverwendbarer Bitmaps, nicht den gesamten App-Speicher. Die Datenträgergröße ist die Summe der gespeicherten Vorschaubilddateien.";
 "cache.clearHelp" = "Originale, Einstellungen und die aktuelle Ansicht bleiben erhalten. Vorschauen werden bei Bedarf neu erstellt.";
 "cache.clearFailed" = "Einige Cachedateien auf dem Datenträger konnten nicht gelöscht werden. Prüfen Sie die verbleibende Größe und versuchen Sie es erneut.";
+
+// Memory cache profiles
+"cache.profile.title" = "Cache-Nutzung";
+"cache.profile.light" = "Leicht";
+"cache.profile.standard" = "Standard";
+"cache.profile.raw" = "RAW";
+"cache.profile.detail.light" = "Bilder mit geringerem Speicherbedarf durchsehen.";
+"cache.profile.detail.standard" = "Ein ausgewogener Cache passend zum Lademodus.";
+"cache.profile.detail.raw" = "Beim Vor- und Zurückblättern in großen RAW-Dateien mehr Detailbilder wiederverwenden.";
+"cache.profile.budget" = "Cache-Grenzen bei normaler Nutzung: Detailbilder %@ · Vorschaubilder %@";
+"cache.profile.help" = "Speicher wird nach Bedarf belegt. Dies begrenzt nicht den gesamten App-Speicher; Caches werden bei inaktiver App oder Speicherdruck verkleinert. Originalqualität und Festplatten-Cache bleiben unverändert.";

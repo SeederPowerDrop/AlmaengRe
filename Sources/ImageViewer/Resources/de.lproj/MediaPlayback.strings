@@ -10,11 +10,11 @@
 "grid.play" = "Abspielen";
 "grid.pause" = "Pause";
 "single.autoplay" = "Automatische Wiedergabe";
-"single.autoplay.help" = "In der Einzelansicht starten Videos und Audiodateien nach etwa 0,15 Sekunden Verweildauer. Deaktivieren Sie dies, um mit Wiedergabe oder der Leertaste zu starten. Standardmäßig ist der Ton stumm. Mit der Tontaste aktivieren Sie ihn für diese Datei oder bis zum Beenden der App.";
+"single.autoplay.help" = "In der Einzelansicht starten Videos und Audiodateien nach etwa 0,15 Sekunden Verweildauer. Deaktivieren Sie dies, um mit Wiedergabe zu starten. Standardmäßig ist der Ton stumm. Mit der Tontaste aktivieren Sie ihn für diese Datei oder bis zum Beenden der App.";
 "single.shortcutHint" = "Leertaste: Wiedergabe/Pause · Ton: diese Datei → beibehalten → stumm";
 "single.setting" = "Video und Audio in der Einzelansicht";
 "single.automatic" = "Automatisch nach kurzer Pause";
-"single.manual" = "Per Klick oder Leertaste wiedergeben";
+"single.manual" = "Zum Wiedergeben klicken";
 "single.mute" = "Stummschalten";
 "single.unmute" = "Ton einschalten";
 "single.sound.help" = "Jeder Klick wechselt zwischen Ton für diese Datei, Ton bis zum Beenden der App beibehalten und Stummschalten. Der beibehaltene Ton gilt auch für neue Dateien und andere Ansichten. Wiedergabe und Pause werden separat gesteuert.";

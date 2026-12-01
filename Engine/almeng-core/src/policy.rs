@@ -60,6 +60,16 @@ pub struct ResourceLimits {
 /// or heap allocations cross this boundary. Reuse the canonical policy below.
 #[unsafe(no_mangle)]
 pub extern "C" fn am_resource_limits(input: ResourcePolicyInput) -> ResourceLimits {
+    am_resource_limits_with_cache_profile(input, 0)
+}
+
+/// Cache selection is independent of CPU scheduling. Existing callers retain
+/// their exact ABI and budgets; unknown profiles behave like Standard.
+#[unsafe(no_mangle)]
+pub extern "C" fn am_resource_limits_with_cache_profile(
+    input: ResourcePolicyInput,
+    profile: u32,
+) -> ResourceLimits {
     let mode = match input.mode {
         1 => "normal",
         2 => "comfortable",
@@ -86,7 +96,7 @@ pub extern "C" fn am_resource_limits(input: ResourcePolicyInput) -> ResourceLimi
             .is_finite()
             .then_some(input.cpu_busy_fraction),
     };
-    let limits = adaptive(mode, &snapshot, storage);
+    let limits = adaptive_with_cache_profile(mode, &snapshot, storage, profile);
     ResourceLimits {
         total_concurrent_loads: limits.total_concurrent_loads,
         render_cache_bytes: limits.render_cache_bytes,
@@ -107,6 +117,10 @@ fn cache(maximum: u64, memory: u64, fraction: u64) -> u64 {
     (maximum * MIB).min(memory / fraction)
 }
 pub fn adaptive(mode: &str, s: &Snapshot, storage: &str) -> Limits {
+    adaptive_with_cache_profile(mode, s, storage, 0)
+}
+
+fn adaptive_with_cache_profile(mode: &str, s: &Snapshot, storage: &str, profile: u32) -> Limits {
     let cores = s.active_processor_count.max(1);
     let memory = s.physical_memory;
     let memory_concurrency = if memory >= 16 * GIB {
@@ -164,6 +178,18 @@ pub fn adaptive(mode: &str, s: &Snapshot, storage: &str) -> Limits {
             inter_load_delay_milliseconds: 100,
         },
     };
+    match profile {
+        1 => {
+            r.render_cache_bytes = r.render_cache_bytes.min(cache(64, memory, 256));
+            r.thumbnail_cache_bytes = r.thumbnail_cache_bytes.min(cache(32, memory, 512));
+        }
+        2 => {
+            // At most 1/32 of physical RAM, capped at 768 MiB. No speculative
+            // CPU work or extra thumbnail growth is enabled by a RAW cache.
+            r.render_cache_bytes = cache(768, memory, 32);
+        }
+        _ => {}
+    }
     match storage {
         "internalSSD" => {}
         "external" => {
@@ -282,6 +308,63 @@ pub extern "C" fn am_preview_pixels(value: i64) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cache_profiles_preserve_scheduling_and_obey_pressure() {
+        for memory in [
+            0,
+            1,
+            4 * GIB,
+            8 * GIB,
+            16 * GIB,
+            24 * GIB,
+            64 * GIB,
+            u64::MAX,
+        ] {
+            for mode in 0..=3 {
+                for pressure in 0..=2 {
+                    for active in 0..=1 {
+                        let input = ResourcePolicyInput {
+                            physical_memory: memory,
+                            active_processor_count: 8,
+                            cpu_busy_fraction: 0.1,
+                            mode,
+                            storage: 1,
+                            apple_silicon: 1,
+                            is_app_active: active,
+                            low_power_mode: 0,
+                            thermal: 0,
+                            memory_pressure: pressure,
+                        };
+                        let standard = am_resource_limits(input);
+                        assert_eq!(
+                            standard,
+                            am_resource_limits_with_cache_profile(input, u32::MAX)
+                        );
+                        for profile in 0..=2 {
+                            let r = am_resource_limits_with_cache_profile(input, profile);
+                            assert_eq!(r.total_concurrent_loads, standard.total_concurrent_loads);
+                            assert_eq!(r.prefetch_count, standard.prefetch_count);
+                            assert_eq!(r.visible_task_priority, standard.visible_task_priority);
+                            assert_eq!(
+                                r.inter_load_delay_milliseconds,
+                                standard.inter_load_delay_milliseconds
+                            );
+                            assert!(r.render_cache_bytes <= 768 * MIB);
+                            if profile == 1 {
+                                assert!(r.render_cache_bytes <= standard.render_cache_bytes);
+                            }
+                            if pressure == 2 {
+                                assert_eq!(r.render_cache_bytes + r.thumbnail_cache_bytes, 0);
+                            } else if profile == 2 {
+                                let divisor = if pressure == 1 || active == 0 { 4 } else { 1 };
+                                assert_eq!(r.render_cache_bytes, cache(768, memory, 32) / divisor);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     #[test]
     fn value_abi_layout_and_conservative_unknown_tags() {
         assert_eq!(std::mem::size_of::<ResourcePolicyInput>(), 56);

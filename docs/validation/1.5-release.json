@@ -1,0 +1,35 @@
+{
+  "version": "1.5",
+  "build": 148,
+  "classificationRegressionTests": 137,
+  "localizedRenders": 220,
+  "languages": 10,
+  "nativeCSV": {
+    "actualSavePanel": true,
+    "testedBuild": 147,
+    "rows": 1,
+    "columns": 14,
+    "currentClassificationAndTimestamp": true,
+    "extensionAndBytes": true,
+    "scopeLabelObserved": true,
+    "historyThreeStates": "covered by automated tests; native sample contains one state"
+  },
+  "universalBuild": true,
+  "ZIPVerified": true,
+  "DMGReadOnlyVerified": true,
+  "localInstall": {
+    "version": "1.5",
+    "build": 148,
+    "pid": 25825,
+    "executableSHA256": "2192002496d2726868f9f8c54d8365ec167d6d018ed5e8fd17a795f3a8c9a5b9",
+    "signatureVerified": true,
+    "preferencesPreservedDuringInstall": true,
+    "savedWorkspacePreservedAfterLaunch": true
+  },
+  "signature": "ad-hoc; not notarized",
+  "limitations": [
+    "Intel hardware",
+    "physical USB disconnect",
+    "physical HDR luminance and FPS"
+  ]
+}

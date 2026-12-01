@@ -151,3 +151,6 @@
 "filter.includeRule" = "مطابقة التصنيفات المضمّنة";
 "filter.includeSummaryFormat" = "تضمين: %@";
 "filter.excludeSummaryFormat" = "استبعاد: %@";
+"filter.scopeTitle" = "عرض نتائج التصنيف";
+"filter.includeAnySummaryFormat" = "تضمين أي منها · %@";
+"filter.includeAllSummaryFormat" = "تضمين الكل · %@";

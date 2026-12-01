@@ -151,3 +151,6 @@
 "filter.includeRule" = "Khớp các nhãn bao gồm";
 "filter.includeSummaryFormat" = "Bao gồm: %@";
 "filter.excludeSummaryFormat" = "Loại trừ: %@";
+"filter.scopeTitle" = "Đang xem mục đã phân loại";
+"filter.includeAnySummaryFormat" = "Bao gồm bất kỳ · %@";
+"filter.includeAllSummaryFormat" = "Bao gồm tất cả · %@";

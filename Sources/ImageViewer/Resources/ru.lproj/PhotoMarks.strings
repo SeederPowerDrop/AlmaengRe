@@ -151,3 +151,6 @@
 "filter.includeRule" = "Совпадение включённых меток";
 "filter.includeSummaryFormat" = "Включить: %@";
 "filter.excludeSummaryFormat" = "Исключить: %@";
+"filter.scopeTitle" = "Просмотр по категориям";
+"filter.includeAnySummaryFormat" = "Включить любую · %@";
+"filter.includeAllSummaryFormat" = "Включить все · %@";

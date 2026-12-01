@@ -47,3 +47,10 @@
 "overview.open.viewer" = "Im Betrachter öffnen";
 "overview.open.focus" = "In der Fokusansicht öffnen";
 "overview.open.spaceHelp" = "Die Leertaste öffnet die aktive Datei immer in der Einzelansicht des Betrachters.";
+
+/* Separate Space preview */
+"quickPreview.title" = "AlmaengRe-Vorschau";
+"quickPreview.setting" = "Separates Vorschaufenster mit der Leertaste öffnen";
+"quickPreview.help" = "Mit der Leertaste öffnen oder schließen, mit den Pfeiltasten Dateien durchsuchen. Deaktivieren stellt das bisherige Verhalten wieder her. Ein eigener Leertasten-Kurzbefehl hat Vorrang.";
+"quickPreview.previous" = "Vorherige Datei";
+"quickPreview.next" = "Nächste Datei";

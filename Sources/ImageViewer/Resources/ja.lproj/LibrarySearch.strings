@@ -47,3 +47,10 @@
 "overview.open.viewer" = "ビューアで開く";
 "overview.open.focus" = "集中表示で開く";
 "overview.open.spaceHelp" = "Spaceキーは常に選択中のファイルをビューアの1枚表示で開きます。";
+
+/* Separate Space preview */
+"quickPreview.title" = "AlmaengRe プレビュー";
+"quickPreview.setting" = "スペースで別のプレビューウインドウを開く";
+"quickPreview.help" = "スペースで開閉し、矢印キーでファイルを移動します。オフにすると従来のスペース操作を使います。独自のスペースショートカットが優先されます。";
+"quickPreview.previous" = "前のファイル";
+"quickPreview.next" = "次のファイル";

@@ -18,4 +18,6 @@ struct PhotoMarkClassificationRecord: Sendable, Equatable {
   let current: PhotoMarkClassificationState
   /// Most recent previous state first, at most two entries.
   let previous: [PhotoMarkClassificationState]
+  /// Last observed source size, including an archive member's uncompressed size.
+  var byteCount: Int64? = nil
 }

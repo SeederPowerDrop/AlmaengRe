@@ -18,6 +18,7 @@ struct ViewerPageAutoplayIntegrationTests {
     defer { fixture.remove() }
     let defaults = try #require(UserDefaults(suiteName: fixture.suite))
     let store = AppStore(defaults: defaults, monitorsSystemResources: false)
+    store.spaceQuickPreviewEnabled = false
     store.open(urls: [fixture.folder])
     try await waitUntil("overview media library") { !store.isLoading && !store.isFiltering }
     let video = try #require(store.assets.first { $0.isVideo })
@@ -78,6 +79,7 @@ struct ViewerPageAutoplayIntegrationTests {
     defer { fixture.remove() }
     let defaults = try #require(UserDefaults(suiteName: fixture.suite))
     let store = AppStore(defaults: defaults, monitorsSystemResources: false)
+    store.spaceQuickPreviewEnabled = false
     store.open(urls: [fixture.folder])
     try await waitUntil("navigation library") { !store.isLoading && !store.isFiltering }
     let firstVideo = try #require(store.assets.firstIndex { $0.isVideo })
@@ -172,6 +174,7 @@ struct ViewerPageAutoplayIntegrationTests {
     defer { fixture.remove() }
     let defaults = try #require(UserDefaults(suiteName: fixture.suite))
     let store = AppStore(defaults: defaults, monitorsSystemResources: false)
+    store.spaceQuickPreviewEnabled = false
     let asset = ImageAsset(url: fixture.folder.appendingPathComponent("02.mov"),
       byteCount: 1_024, modificationDate: nil)
     store.mediaSoundSession.setEnabled(true)
@@ -199,6 +202,7 @@ struct ViewerPageAutoplayIntegrationTests {
     defer { fixture.remove() }
     let defaults = try #require(UserDefaults(suiteName: fixture.suite))
     let store = AppStore(defaults: defaults, monitorsSystemResources: false)
+    store.spaceQuickPreviewEnabled = false
     store.automaticallyPlaysSingleMedia = autoplay
     store.open(urls: [fixture.folder])
     try await waitUntil("explicit audio library") { !store.isLoading && !store.isFiltering }
@@ -243,6 +247,7 @@ struct ViewerPageAutoplayIntegrationTests {
     defer { fixture.remove() }
     let defaults = try #require(UserDefaults(suiteName: fixture.suite))
     let store = AppStore(defaults: defaults, monitorsSystemResources: false)
+    store.spaceQuickPreviewEnabled = false
     store.open(urls: [fixture.folder])
     try await waitUntil("single library") { !store.isLoading && !store.isFiltering }
     let videoMatch = store.assets.firstIndex { $0.isVideo }
@@ -357,6 +362,7 @@ struct ViewerPageAutoplayIntegrationTests {
     defer { fixture.remove() }
     let defaults = try #require(UserDefaults(suiteName: fixture.suite))
     let store = AppStore(defaults: defaults, monitorsSystemResources: false)
+    store.spaceQuickPreviewEnabled = false
     defer { store.videoGridPlayback.reset(); store.pauseSlideshow() }
     store.showsVideos = true
     store.open(urls: [fixture.folder])

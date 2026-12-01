@@ -151,3 +151,6 @@
 "filter.includeRule" = "Match included tags";
 "filter.includeSummaryFormat" = "Include: %@";
 "filter.excludeSummaryFormat" = "Exclude: %@";
+"filter.scopeTitle" = "Viewing classified items";
+"filter.includeAnySummaryFormat" = "Include any · %@";
+"filter.includeAllSummaryFormat" = "Include all · %@";

@@ -52,6 +52,8 @@ struct PhotoMarkFileReference: Codable, Sendable {
   let birthSeconds: Int64
   let birthNanoseconds: Int64
   let volumeUUID: String?
+  /// Optional so references saved by older versions continue to decode.
+  var byteCount: Int64? = nil
 
   static func capture(for asset: ImageAsset) -> Self? {
     let sourceURL = asset.archiveOrigin?.archiveURL ?? asset.url
@@ -65,7 +67,8 @@ struct PhotoMarkFileReference: Codable, Sendable {
     guard PhotoMarkFileIdentity.read(sourceURL, entryPath: entryPath)?.key == identity.key else { return nil }
     return Self(sourceURL: sourceURL, entryPath: entryPath, bookmark: bookmark,
       fileNumber: identity.fileNumber, birthSeconds: identity.birthSeconds, birthNanoseconds: identity.birthNanoseconds,
-      volumeUUID: identity.volumeUUID)
+      volumeUUID: identity.volumeUUID, byteCount: asset.byteCount ?? (entryPath == nil
+        ? (try? sourceURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) : nil))
   }
 
   func resolve() -> (id: String, reference: Self)? {
@@ -95,6 +98,10 @@ struct PhotoMarkFileReference: Codable, Sendable {
     guard PhotoMarkFileIdentity.read(resolvedURL, entryPath: entryPath)?.key == identity.key else { return nil }
     return (identity.key, Self(sourceURL: resolvedURL, entryPath: entryPath,
       bookmark: refreshedBookmark, fileNumber: identity.fileNumber, birthSeconds: identity.birthSeconds,
-      birthNanoseconds: identity.birthNanoseconds, volumeUUID: identity.volumeUUID))
+      birthNanoseconds: identity.birthNanoseconds, volumeUUID: identity.volumeUUID,
+      byteCount: entryPath == nil
+        ? (try? resolvedURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? byteCount
+        : byteCount))
   }
+
 }

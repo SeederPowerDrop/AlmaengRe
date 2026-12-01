@@ -47,3 +47,10 @@
 "overview.open.viewer" = "Abrir en el visor";
 "overview.open.focus" = "Abrir en vista de enfoque";
 "overview.open.spaceHelp" = "La barra espaciadora siempre abre el archivo activo en el visor de un solo elemento.";
+
+/* Separate Space preview */
+"quickPreview.title" = "Vista previa de AlmaengRe";
+"quickPreview.setting" = "Abrir una vista previa independiente con Espacio";
+"quickPreview.help" = "Pulsa Espacio para abrir o cerrar la vista previa y las flechas para recorrer archivos. Desactiva esta opción para recuperar el comportamiento anterior. Un atajo personalizado de Espacio tiene prioridad.";
+"quickPreview.previous" = "Archivo anterior";
+"quickPreview.next" = "Archivo siguiente";

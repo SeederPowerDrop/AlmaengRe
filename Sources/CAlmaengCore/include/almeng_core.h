@@ -44,6 +44,8 @@ typedef struct {
   uint32_t permits_speculation;
 } AmResourceLimits;
 AmResourceLimits am_resource_limits(AmResourcePolicyInput input);
+/* Cache profile: 0 standard, 1 light, 2 RAW. Unknown values use standard. */
+AmResourceLimits am_resource_limits_with_cache_profile(AmResourcePolicyInput input, uint32_t profile);
 int64_t am_decode_concurrency(uint64_t memory, int64_t cores, bool apple);
 uint64_t am_render_cache_bytes(uint64_t memory);
 int64_t am_pixel_bucket(int64_t value);

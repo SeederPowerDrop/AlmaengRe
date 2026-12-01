@@ -47,3 +47,10 @@
 "overview.open.viewer" = "뷰어로 열기";
 "overview.open.focus" = "집중 보기로 열기";
 "overview.open.spaceHelp" = "Space는 항상 선택한 파일을 뷰어의 한 장 보기로 엽니다.";
+
+/* Separate Space preview */
+"quickPreview.title" = "알맹Re 미리보기";
+"quickPreview.setting" = "Space로 별도 미리보기 창 열기";
+"quickPreview.help" = "Space로 열고 다시 누르면 닫습니다. 방향키로 파일을 탐색합니다. 끄면 기존 Space 동작을 사용하며, 사용자 지정 Space 단축키는 우선 적용됩니다.";
+"quickPreview.previous" = "이전 파일";
+"quickPreview.next" = "다음 파일";

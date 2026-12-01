@@ -873,3 +873,14 @@
 "cache.usageHelp" = "RAM là dung lượng ước tính của bitmap tái sử dụng, khác với tổng bộ nhớ của ứng dụng. Dung lượng ổ đĩa là tổng các tệp ảnh thu nhỏ đã lưu.";
 "cache.clearHelp" = "Việc xóa giữ nguyên bản gốc, cài đặt và chế độ xem hiện tại. Bản xem trước được tạo lại khi cần.";
 "cache.clearFailed" = "Không thể xóa một số tệp bộ nhớ đệm trên ổ đĩa. Hãy kiểm tra dung lượng còn lại rồi thử lại.";
+
+// Memory cache profiles
+"cache.profile.title" = "Sử dụng bộ nhớ đệm";
+"cache.profile.light" = "Nhẹ";
+"cache.profile.standard" = "Thông thường";
+"cache.profile.raw" = "RAW";
+"cache.profile.detail.light" = "Duyệt ảnh với mức sử dụng bộ nhớ thấp hơn.";
+"cache.profile.detail.standard" = "Giữ bộ nhớ đệm cân bằng theo chế độ tải đã chọn.";
+"cache.profile.detail.raw" = "Tái sử dụng nhiều ảnh chi tiết hơn khi duyệt qua lại các tệp RAW lớn.";
+"cache.profile.budget" = "Giới hạn bộ nhớ đệm khi bình thường: ảnh chi tiết %@ · ảnh thu nhỏ %@";
+"cache.profile.help" = "Bộ nhớ được cấp khi cần. Đây không phải giới hạn tổng bộ nhớ của ứng dụng; bộ nhớ đệm giảm khi ứng dụng không hoạt động hoặc thiếu bộ nhớ. Chất lượng gốc và dung lượng đệm trên đĩa không đổi.";

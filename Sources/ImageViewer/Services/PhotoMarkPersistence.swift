@@ -391,7 +391,7 @@ final class PhotoMarkPersistence: @unchecked Sendable {
             result.append(PhotoMarkClassificationRecord(assetID: assetID,
               sourceURL: reference?.sourceURL ?? legacyURL, archiveEntryPath: reference?.entryPath,
               isUnavailable: unavailable.contains(assetID) || reference == nil, current: current,
-              previous: Array(history.dropFirst().prefix(2))))
+              previous: Array(history.dropFirst().prefix(2)), byteCount: reference?.byteCount))
           }
           continuation.resume(returning: result)
         } catch { continuation.resume(throwing: failure(error)) }

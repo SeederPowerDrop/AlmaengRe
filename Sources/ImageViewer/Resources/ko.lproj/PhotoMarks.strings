@@ -151,3 +151,6 @@
 "filter.includeRule" = "포함 분류의 일치 조건";
 "filter.includeSummaryFormat" = "포함: %@";
 "filter.excludeSummaryFormat" = "제외: %@";
+"filter.scopeTitle" = "분류 결과 보는 중";
+"filter.includeAnySummaryFormat" = "하나라도 포함 · %@";
+"filter.includeAllSummaryFormat" = "모두 포함 · %@";

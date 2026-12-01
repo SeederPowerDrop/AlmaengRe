@@ -15,13 +15,13 @@ struct PhotoMarkCSVExportTests {
     let earlier = PhotoMarkClassificationState(marks: [], labels: [:], changedAt: date.addingTimeInterval(-7200))
     let filename = "여행, \"가족\"\n사진.jpg"
     let record = PhotoMarkClassificationRecord(assetID: "fixture", sourceURL: URL(fileURLWithPath: "/합성 사진").appendingPathComponent(filename),
-      archiveEntryPath: nil, isUnavailable: false, current: current, previous: [previous, earlier, current])
+      archiveEntryPath: nil, isUnavailable: false, current: current, previous: [previous, earlier, current], byteCount: 12345)
     let data = PhotoMarkCSVExporter.data(for: [record], strings: .init(localeIdentifier: "ko"),
       timeZone: try #require(TimeZone(secondsFromGMT: 9 * 3600)))
     #expect(data.prefix(3) == Data([0xEF, 0xBB, 0xBF]))
     let fields = try parse(data)
     #expect(fields.count == 2)
-    #expect(fields.allSatisfy { $0.count == 10 })
+    #expect(fields.allSatisfy { $0.count == 14 })
     #expect(fields[0][0] == "폴더 위치")
     #expect(fields[1][0] == "/합성 사진")
     #expect(fields[1][1] == filename)
@@ -33,6 +33,10 @@ struct PhotoMarkCSVExportTests {
     #expect(fields[1][7] == "2023-11-15T05:13:20.000+09:00")
     #expect(fields[1][8] == "")
     #expect(fields[1][9] == "최근 확인 시 접근 가능")
+    #expect(fields[1][10] == record.sourceURL?.path)
+    #expect(fields[1][11] == "jpg")
+    #expect(fields[1][12] == "12345")
+    #expect(!fields[1][13].isEmpty && fields[1][13] != "미기록")
   }
 
   @Test("과거 날짜 미기록·압축 내부 경로·찾을 수 없는 파일도 구분한다")
@@ -46,6 +50,8 @@ struct PhotoMarkCSVExportTests {
     #expect(rows[1][3...7].allSatisfy { $0 == "미기록" })
     #expect(rows[1][8] == "원본/서울.jpg")
     #expect(rows[1][9] == "확인 필요")
+    #expect(rows[1][11] == "jpg")
+    #expect(rows[1][12] == "미기록")
   }
 
   @Test("수식처럼 시작하는 파일 이름은 CSV를 열 때 텍스트로 취급한다", arguments: ["=1+1.jpg", "+SUM(1).png", "-1.mp4", "@name.jpg", " \t=1.jpg"])
@@ -130,6 +136,47 @@ struct PhotoMarkCSVExportTests {
     await #expect(throws: (any Error).self) { try await healthy.exportClassifications(to: missingParent) }
     #expect(!FileManager.default.fileExists(atPath: missingParent.path))
     #expect(healthy.isReady)
+  }
+
+  @Test("현재 결과의 순서와 범위·용량을 보존하고 연결이 끊긴 원본의 마지막 용량도 내보낸다")
+  @MainActor func scopedExportKeepsOrderAndOfflineMetadata() async throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    let store = PhotoMarkStore(databaseURL: fixture.root.appendingPathComponent("marks.sqlite"))
+    await store.waitUntilReady()
+    let first = try fixture.asset("first.JPG")
+    let second = try fixture.asset("second.png")
+    let outside = try fixture.asset("outside.jpg")
+    store.set(.s, enabled: true, for: [first, second, outside])
+    let destination = fixture.root.appendingPathComponent("filtered.csv")
+    #expect(try await store.exportClassifications(to: destination, assets: [second, first]) == 2)
+    let rows = try parse(Data(contentsOf: destination))
+    #expect(rows.dropFirst().map { $0[1] } == ["second.png", "first.JPG"])
+    #expect(rows[1][11] == "png" && rows[2][11] == "jpg")
+    #expect(rows.dropFirst().allSatisfy { $0[12] == "15" })
+    let aliasURL = fixture.root.appendingPathComponent("alias.JPG")
+    try FileManager.default.linkItem(at: first.url, to: aliasURL)
+    let alias = try fixture.asset("alias.JPG")
+    #expect(try await store.exportClassifications(to: destination, assets: [alias, first]) == 2)
+    let linkedRows = try parse(Data(contentsOf: destination))
+    #expect(linkedRows.dropFirst().map { $0[1] } == ["alias.JPG", "first.JPG"])
+    #expect(linkedRows[1][10] == aliasURL.path)
+    try FileManager.default.removeItem(at: aliasURL)
+    try FileManager.default.removeItem(at: first.url)
+    await store.refreshTracking()
+    #expect(try await store.exportClassifications(to: destination) == 3)
+    let offlineRows = try parse(Data(contentsOf: destination))
+    let offline = try #require(offlineRows.dropFirst().first { $0[1] == "first.JPG" })
+    #expect(offline[9] == PhotoMarkReportL10n.text("csv.unavailable"))
+    #expect(offline[12] == "15")
+    #expect(offline[10] == first.url.path)
+
+    let original = try #require(PhotoMarkFileReference.capture(for: second))
+    var legacy = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(original)) as? [String: Any])
+    legacy.removeValue(forKey: "byteCount")
+    let decoded = try JSONDecoder().decode(PhotoMarkFileReference.self,
+      from: JSONSerialization.data(withJSONObject: legacy))
+    #expect(decoded.byteCount == nil && decoded.sourceURL == original.sourceURL)
   }
 
   private struct Fixture {
