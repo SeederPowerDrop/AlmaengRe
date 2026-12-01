@@ -54,6 +54,7 @@ actor ImageResourceGovernor {
   }
 
   private var mode: ImageLoadingMode
+  private var cacheProfile: ImageCacheProfile
   private var snapshot: ImageResourceSnapshot
   // At most five tiny values. Invalidate synchronously before an actor hop so a
   // mode/pressure change cannot admit work using a stale policy calculation.
@@ -75,6 +76,7 @@ actor ImageResourceGovernor {
 
   init(
     mode: ImageLoadingMode = .comfortable,
+    cacheProfile: ImageCacheProfile = .standard,
     snapshot: ImageResourceSnapshot = .currentHardware,
     storageOverride: ImageStorageKind? = nil,
     storageResolver: (@Sendable (URL) async -> ImageStorageKind)? = nil,
@@ -82,6 +84,7 @@ actor ImageResourceGovernor {
     monitorsMemoryPressure: Bool = true
   ) {
     self.mode = mode
+    self.cacheProfile = cacheProfile
     self.snapshot = snapshot
     self.storageOverride = storageOverride
     self.storageResolver = storageResolver
@@ -105,6 +108,14 @@ actor ImageResourceGovernor {
     limitsByStorage.removeAll(keepingCapacity: true)
     resourceRevision &+= 1
     await refreshScheduling()
+    await notifyCacheClients()
+  }
+
+  func setCacheProfile(_ profile: ImageCacheProfile) async {
+    guard cacheProfile != profile else { return }
+    cacheProfile = profile
+    limitsByStorage.removeAll(keepingCapacity: true)
+    resourceRevision &+= 1
     await notifyCacheClients()
   }
 
@@ -218,7 +229,8 @@ actor ImageResourceGovernor {
 
   private func limits(for storage: ImageStorageKind) -> ImageResourceLimits {
     if let cached = limitsByStorage[storage] { return cached }
-    var limits = AdaptiveLoadingPolicy.limits(mode: mode, snapshot: snapshot, storage: storage)
+    var limits = AdaptiveLoadingPolicy.limits(mode: mode, snapshot: snapshot, storage: storage,
+      cacheProfile: cacheProfile)
     if let maximumConcurrentLoadsOverride {
       limits.totalConcurrentLoads = min(limits.totalConcurrentLoads, max(1, maximumConcurrentLoadsOverride))
     }

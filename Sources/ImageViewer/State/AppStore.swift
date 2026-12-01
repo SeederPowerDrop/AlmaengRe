@@ -21,6 +21,14 @@ final class AppStore: ObservableObject {
   let mediaSoundSession = MediaSoundSession()
   let overviewMediaPreview = OverviewMediaPreviewState()
   let videoGridPlayback: VideoGridPlaybackState
+  @Published var spaceQuickPreviewEnabled: Bool {
+    didSet {
+      preferences.set(spaceQuickPreviewEnabled, forKey: Self.quickPreviewDefaultsKey)
+      if !spaceQuickPreviewEnabled { quickPreviewController?.requestClose() }
+    }
+  }
+  private static let quickPreviewDefaultsKey = "ImageViewer.SpaceQuickPreview.v1"
+  @Published private(set) var quickPreviewController: QuickPreviewController?
   @Published var overviewDoubleClickAction: OverviewDoubleClickAction {
     didSet { preferences.set(overviewDoubleClickAction.rawValue, forKey: Self.overviewDoubleClickDefaultsKey) }
   }
@@ -275,6 +283,13 @@ final class AppStore: ObservableObject {
       updateImageLoadingMode()
     }
   }
+  @Published var imageCacheProfile: ImageCacheProfile {
+    didSet {
+      guard oldValue != imageCacheProfile else { return }
+      preferences.set(imageCacheProfile.rawValue, forKey: Self.imageCacheProfileDefaultsKey)
+      updateImageLoadingMode()
+    }
+  }
   @Published var imageInterpolationMode: ImageInterpolationMode {
     didSet {
       preferences.set(
@@ -407,6 +422,7 @@ final class AppStore: ObservableObject {
   private static let panModeDefaultsKey = "ImageViewer.PanInteractionMode.v1"
   private static let filenameDisplaySizeDefaultsKey = "ImageViewer.FilenameDisplaySize.v1"
   private static let imageLoadingModeDefaultsKey = "ImageViewer.ImageLoadingMode.v1"
+  private static let imageCacheProfileDefaultsKey = "ImageViewer.ImageCacheProfile.v1"
   private static let imageInterpolationModeDefaultsKey = "ImageViewer.ImageInterpolationMode.v1"
   private static let slideshowIntervalDefaultsKey = "ImageViewer.SlideshowInterval.v1"
   private static let slideshowRepeatsDefaultsKey = "ImageViewer.SlideshowRepeats.v1"
@@ -423,6 +439,7 @@ final class AppStore: ObservableObject {
     self.batchFileOperator = batchFileOperator
     videoGridPlayback = VideoGridPlaybackState(soundSession: mediaSoundSession)
     preferences = defaults
+    spaceQuickPreviewEnabled = defaults.object(forKey: Self.quickPreviewDefaultsKey) as? Bool ?? true
     overviewDoubleClickAction = defaults.string(forKey: Self.overviewDoubleClickDefaultsKey)
       .flatMap(OverviewDoubleClickAction.init(rawValue:)) ?? .viewer
     automaticallyPlaysSingleMedia = defaults.object(forKey: Self.singleMediaAutoplayDefaultsKey) as? Bool ?? true
@@ -453,10 +470,13 @@ final class AppStore: ObservableObject {
       defaults.string(forKey: Self.imageLoadingModeDefaultsKey)
       .flatMap(ImageLoadingMode.init(rawValue:)) ?? .comfortable
     imageLoadingMode = loadingMode
+    let cacheProfile = defaults.string(forKey: Self.imageCacheProfileDefaultsKey)
+      .flatMap(ImageCacheProfile.init(rawValue:)) ?? .standard
+    imageCacheProfile = cacheProfile
     imageInterpolationMode =
       defaults.string(forKey: Self.imageInterpolationModeDefaultsKey)
       .flatMap(ImageInterpolationMode.init(rawValue:)) ?? .smooth
-    let loadingGovernor = resourceGovernor ?? ImageResourceGovernor(mode: loadingMode)
+    let loadingGovernor = resourceGovernor ?? ImageResourceGovernor(mode: loadingMode, cacheProfile: cacheProfile)
     self.loadingGovernor = loadingGovernor
     folderComparison = FolderComparisonStore(defaults: defaults, photoMarks: photoMarks,
       loadingGovernor: loadingGovernor, queryReusePool: queryReusePool, queryExecutor: queryExecutor)
@@ -534,14 +554,17 @@ final class AppStore: ObservableObject {
     prefetchTask?.cancel()
     prefetchTask = nil
     let mode = imageLoadingMode
+    let profile = imageCacheProfile
     let previousUpdate = loadingModeUpdateTask
     // Preserve selection order across actor hops when the picker changes rapidly.
     loadingModeUpdateTask = Task { [weak self, loadingGovernor] in
       await previousUpdate?.value
-      guard let self, self.imageLoadingMode == mode else { return }
+      guard let self, self.imageLoadingMode == mode, self.imageCacheProfile == profile else { return }
       await loadingGovernor.setMode(mode)
-      guard self.imageLoadingMode == mode else { return }
+      await loadingGovernor.setCacheProfile(profile)
+      guard self.imageLoadingMode == mode, self.imageCacheProfile == profile else { return }
       self.prefetchAroundCurrentPosition()
+      await self.refreshImageCacheUsage()
     }
   }
 
@@ -733,7 +756,7 @@ final class AppStore: ObservableObject {
   }
 
   func canStartBatchOperation(urls: Set<URL>?) -> Bool {
-    presentationMode != .folderComparison && !batchTargets(urls: urls).isEmpty && !isLoading && !isFiltering && !isBatchBusy && !isSavingMetadata && !isExporting
+    quickPreviewController == nil && presentationMode != .folderComparison && !batchTargets(urls: urls).isEmpty && !isLoading && !isFiltering && !isBatchBusy && !isSavingMetadata && !isExporting
       && batchSheet == nil && overviewSelectionSession == nil
       && wallpaperRequest == nil && !isSettingWallpaper && !showsPhotoMarkEditor
       && !showsPhotoMarkTrackingReport && !showsAIUpscaling && motionMediaAsset == nil
@@ -1791,7 +1814,7 @@ final class AppStore: ObservableObject {
 
   /// Sheets and a dedicated full-screen player suspend every underlying preview.
   var allowsVideoPlayback: Bool {
-    !showsHome && !isVideoFullScreenPresented && !isLoading && !isFiltering
+    !showsHome && quickPreviewController == nil && !isVideoFullScreenPresented && !isLoading && !isFiltering
       && motionMediaAsset == nil && batchSheet == nil && !isBatchBusy
       && wallpaperRequest == nil && !isSettingWallpaper && !isExporting && !isSavingMetadata
       && !showsAIUpscaling && !showsPhotoMarkEditor && !showsPhotoMarkTrackingReport
@@ -1809,7 +1832,46 @@ final class AppStore: ObservableObject {
   }
 
   var canHandleViewerSpaceTap: Bool {
-    canOpenOverviewFile || canToggleViewerMediaPlayback || canToggleImageFocus
+    if quickPreviewController != nil { return true }
+    if spaceQuickPreviewEnabled { return canOpenQuickPreview }
+    return canOpenOverviewFile || canToggleViewerMediaPlayback || canToggleImageFocus
+  }
+
+  var canOpenQuickPreview: Bool {
+    !showsHome && (presentationMode == .viewer || presentationMode == .overview)
+      && currentAsset != nil && !isEditingViewerFrames && !isRestoringSession
+      && !isVideoFullScreenPresented && !isLoading && !isFiltering
+      && motionMediaAsset == nil && batchSheet == nil && !isBatchBusy
+      && wallpaperRequest == nil && !isSettingWallpaper && !isExporting && !isSavingMetadata
+      && !showsAIUpscaling && !showsPhotoMarkEditor && !showsPhotoMarkTrackingReport
+      && overviewSelectionSession == nil && alert == nil
+  }
+
+  func openQuickPreview(presentWindow: Bool = true) {
+    guard spaceQuickPreviewEnabled, canOpenQuickPreview, quickPreviewController == nil else { return }
+    pauseSlideshow()
+    overviewMediaPreview.stop()
+    videoGridPlayback.pauseAll()
+    let session = QuickPreviewSession(assets: assets, index: currentIndex,
+      columns: presentationMode == .overview ? overviewColumnCount : (imagesPerPage > 1 ? viewerColumnCount : 1),
+      rightToLeft: presentationMode == .overview && overviewIsRightToLeft,
+      wraps: wrapsNavigation,
+      viewerLayout: presentationMode == .viewer && imagesPerPage > 1
+        ? frameLayout.configuration(for: min(imagesPerPage, assets.count - pageStartIndex)) : nil,
+      sourcePageStart: pageStartIndex, viewport: viewerViewportSize)
+    let controller = QuickPreviewController(session: session, store: self)
+    quickPreviewController = controller
+    if presentWindow { controller.present() }
+  }
+
+  func quickPreviewDidClose(_ controller: QuickPreviewController) {
+    guard quickPreviewController === controller else { return }
+    quickPreviewController = nil
+    let count = visibleAssets.count
+    let raw = count == 1 && currentAsset.map {
+      adjustments(for: $0).isIdentity && ImageFormatRegistry.cameraRAWExtensions.contains($0.fileExtension)
+    } == true
+    Task { [pipeline] in await pipeline.setViewerVisibleItemCount(count, prefersUneditedRAWFrames: raw) }
   }
 
   /// Opening from the overview keeps the complete sorted/filtered collection.
@@ -1831,6 +1893,8 @@ final class AppStore: ObservableObject {
   }
 
   func handleViewerSpaceTap() {
+    if let quickPreviewController { quickPreviewController.requestClose(); return }
+    if spaceQuickPreviewEnabled { openQuickPreview(); return }
     if presentationMode == .overview {
       openOverviewFile()
     } else if canToggleViewerMediaPlayback, let asset = currentAsset {
@@ -1861,6 +1925,9 @@ final class AppStore: ObservableObject {
   }
 
   func openVideoFullScreen(_ asset: ImageAsset, at seconds: Double = 0, isMuted: Bool = false) {
+    if let preview = quickPreviewController, preview.session.asset?.id == asset.id {
+      preview.requestClose(restoreFocus: false)
+    }
     guard allowsVideoPlayback, asset.isVideo, containsPlaybackAsset(asset) else { return }
     pauseSlideshow()
     let controller = VideoFullScreenController(asset: asset, seconds: seconds,

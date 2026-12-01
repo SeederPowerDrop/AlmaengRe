@@ -10,11 +10,11 @@
 "grid.play" = "Lire";
 "grid.pause" = "Pause";
 "single.autoplay" = "Lecture automatique";
-"single.autoplay.help" = "En vue individuelle, les vidéos et les fichiers audio démarrent après un arrêt d’environ 0,15 seconde sur un fichier. Désactivez cette option pour démarrer avec Lecture ou Espace. Le son est coupé par défaut ; le bouton de son l’active pour ce fichier ou jusqu’à la fermeture de l’app.";
+"single.autoplay.help" = "En vue individuelle, les vidéos et les fichiers audio démarrent après un arrêt d’environ 0,15 seconde sur un fichier. Désactivez cette option pour démarrer avec Lecture. Le son est coupé par défaut ; le bouton de son l’active pour ce fichier ou jusqu’à la fermeture de l’app.";
 "single.shortcutHint" = "Espace : lecture/pause · Son : ce fichier → maintenir → couper";
 "single.setting" = "Vidéo et audio en vue individuelle";
 "single.automatic" = "Lecture après une courte pause";
-"single.manual" = "Lecture par clic ou avec Espace";
+"single.manual" = "Cliquer pour lire";
 "single.mute" = "Couper le son";
 "single.unmute" = "Activer le son";
 "single.sound.help" = "Chaque clic active le son pour ce fichier, maintient le son jusqu’à la fermeture de l’app, puis coupe le son. Le maintien du son s’applique aux nouveaux fichiers et aux autres vues. La lecture et la pause restent indépendantes.";

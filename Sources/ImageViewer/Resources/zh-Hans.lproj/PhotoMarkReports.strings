@@ -17,7 +17,7 @@
 
 "export.title" = "导出 CSV…";
 "export.countFormat" = "当前已分类的文件：%d 个";
-"export.detail" = "导出所有已保存的分类，包括文件位置、当前分类及日期，以及前两次分类及其日期。";
+"export.detail" = "导出所有已分类文件的名称、位置、扩展名、最近已知大小，以及包含当前状态在内的最近三次分类内容和时间。";
 "export.historyHint" = "旧版本未保存的分类日期和历史记录将显示为“未记录”。";
 "export.progress" = "正在保存 CSV…";
 "export.successFormat" = "已将 %d 个文件的分类保存为 CSV。";
@@ -38,3 +38,9 @@
 "csv.unavailable" = "需要检查";
 "csv.unknown" = "未记录";
 "csv.none" = "无分类";
+"csv.fullPath" = "完整文件路径";
+"csv.fileExtension" = "扩展名";
+"csv.sizeBytes" = "大小（字节）";
+"csv.size" = "大小";
+"export.currentTitle" = "当前结果CSV…";
+"export.currentHelp" = "按当前显示顺序导出符合当前文件夹和筛选条件的已分类文件。";

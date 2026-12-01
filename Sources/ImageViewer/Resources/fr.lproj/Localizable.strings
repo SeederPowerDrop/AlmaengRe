@@ -873,3 +873,14 @@
 "cache.usageHelp" = "La RAM estime la taille des bitmaps réutilisables, et non la mémoire totale de l’app. La taille sur disque correspond à la somme des fichiers de miniatures enregistrés.";
 "cache.clearHelp" = "Les originaux, les réglages et la vue actuelle sont conservés. Les aperçus sont recréés au besoin.";
 "cache.clearFailed" = "Certains fichiers du cache sur disque n’ont pas pu être effacés. Vérifiez la taille restante et réessayez.";
+
+// Memory cache profiles
+"cache.profile.title" = "Utilisation du cache";
+"cache.profile.light" = "Léger";
+"cache.profile.standard" = "Normal";
+"cache.profile.raw" = "RAW";
+"cache.profile.detail.light" = "Parcourez les images en utilisant moins de mémoire.";
+"cache.profile.detail.standard" = "Conserve un cache équilibré selon le mode de chargement.";
+"cache.profile.detail.raw" = "Réutilise davantage d’images détaillées lors des allers-retours entre de grands fichiers RAW.";
+"cache.profile.budget" = "Limites du cache en conditions normales : images détaillées %@ · vignettes %@";
+"cache.profile.help" = "La mémoire est allouée selon les besoins. Il ne s’agit pas d’une limite de mémoire totale de l’app ; le cache diminue lorsque l’app est inactive ou que la mémoire manque. La qualité originale et la taille du cache disque restent inchangées.";

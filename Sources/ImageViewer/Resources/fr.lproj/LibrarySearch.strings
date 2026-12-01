@@ -47,3 +47,10 @@
 "overview.open.viewer" = "Ouvrir dans le visualiseur";
 "overview.open.focus" = "Ouvrir en vue concentrée";
 "overview.open.spaceHelp" = "La barre d’espace ouvre toujours le fichier actif dans le visualiseur à un seul élément.";
+
+/* Separate Space preview */
+"quickPreview.title" = "Aperçu AlmaengRe";
+"quickPreview.setting" = "Ouvrir une fenêtre d’aperçu avec Espace";
+"quickPreview.help" = "Appuyez sur Espace pour ouvrir ou fermer l’aperçu et sur les flèches pour parcourir les fichiers. Désactivez cette option pour retrouver le comportement précédent. Un raccourci Espace personnalisé est prioritaire.";
+"quickPreview.previous" = "Fichier précédent";
+"quickPreview.next" = "Fichier suivant";

@@ -10,11 +10,11 @@
 "grid.play" = "Phát";
 "grid.pause" = "Tạm dừng";
 "single.autoplay" = "Tự phát";
-"single.autoplay.help" = "Ở chế độ xem từng tệp, video và âm thanh tự phát sau khi bạn dừng khoảng 0,15 giây. Tắt tùy chọn này để bắt đầu bằng nút Phát hoặc Space. Mặc định là tắt tiếng; dùng nút âm thanh để bật cho tệp này hoặc đến khi thoát ứng dụng.";
+"single.autoplay.help" = "Ở chế độ xem từng tệp, video và âm thanh tự phát sau khi bạn dừng khoảng 0,15 giây. Tắt tùy chọn này để bắt đầu bằng nút Phát. Mặc định là tắt tiếng; dùng nút âm thanh để bật cho tệp này hoặc đến khi thoát ứng dụng.";
 "single.shortcutHint" = "Space: phát/tạm dừng · Âm thanh: tệp này → giữ bật → tắt tiếng";
 "single.setting" = "Video và âm thanh khi xem từng tệp";
 "single.automatic" = "Tự phát sau một lúc";
-"single.manual" = "Nhấp hoặc nhấn phím cách để phát";
+"single.manual" = "Nhấp để phát";
 "single.mute" = "Tắt tiếng";
 "single.unmute" = "Bật âm thanh";
 "single.sound.help" = "Mỗi lần nhấn sẽ lần lượt bật âm thanh cho tệp này, giữ âm thanh bật đến khi thoát ứng dụng, rồi tắt tiếng. Chế độ giữ âm thanh áp dụng cho tệp mới và các chế độ xem khác. Phát và tạm dừng vẫn được điều khiển riêng.";

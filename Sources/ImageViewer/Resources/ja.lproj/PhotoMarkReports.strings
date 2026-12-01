@@ -17,7 +17,7 @@
 
 "export.title" = "CSVを書き出す…";
 "export.countFormat" = "現在分類されているファイル：%d件";
-"export.detail" = "保存されたすべての分類から、ファイルの場所、現在の分類と日時、過去2回の分類と日時を書き出します。";
+"export.detail" = "全分類済みファイルの名前・場所・拡張子・最終確認サイズと、現在を含む直近3回の分類内容・日時を書き出します。";
 "export.historyHint" = "以前のバージョンで保存されなかった分類日時や履歴は「未記録」と表示されます。";
 "export.progress" = "CSVを保存中…";
 "export.successFormat" = "%d件のファイルの分類をCSVに保存しました。";
@@ -38,3 +38,9 @@
 "csv.unavailable" = "要確認";
 "csv.unknown" = "未記録";
 "csv.none" = "分類なし";
+"csv.fullPath" = "ファイルのフルパス";
+"csv.fileExtension" = "拡張子";
+"csv.sizeBytes" = "サイズ（バイト）";
+"csv.size" = "サイズ";
+"export.currentTitle" = "現在の結果をCSV出力…";
+"export.currentHelp" = "現在のフォルダとフィルタに一致する分類済みファイルを表示順で書き出します。";

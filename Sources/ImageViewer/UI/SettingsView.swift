@@ -126,6 +126,7 @@ struct SettingsView: View {
       }
 
       Section("탐색") {
+        QuickPreviewOptions(enabled: $store.spaceQuickPreviewEnabled)
         Toggle(MotionMediaL10n.text("showVideos"), isOn: $store.showsVideos)
         Text(MotionMediaL10n.text("showVideos.help"))
           .font(ViewerUIMetrics.font(.caption)).foregroundStyle(.secondary)
@@ -149,7 +150,8 @@ struct SettingsView: View {
       }
 
       Section("몽땅보기") {
-        OverviewOpenOptions(action: $store.overviewDoubleClickAction)
+        OverviewOpenOptions(action: $store.overviewDoubleClickAction,
+          usesQuickPreview: store.spaceQuickPreviewEnabled)
         Toggle("몽땅보기 번호 표시", isOn: $store.showsOverviewNumbers)
         Text("번호가 이미지 면적의 ¼ 이상을 차지하면 사진 밖 카드의 왼쪽 위로 옮깁니다.")
           .font(ViewerUIMetrics.font(.caption))
@@ -178,6 +180,8 @@ struct SettingsView: View {
       }
 
       Section(L10n.text("cache.title")) {
+        ImageCacheProfileOptions(profile: $store.imageCacheProfile, loadingMode: store.imageLoadingMode)
+        Divider()
         ImageCacheManagementControls(usage: store.imageCacheUsage,
           isRefreshing: store.isRefreshingImageCacheUsage,
           isClearing: store.isPurgingImageCaches,
@@ -497,6 +501,7 @@ struct FolderMemoryOptions: View {
 
 struct OverviewOpenOptions: View {
   @Binding var action: OverviewDoubleClickAction
+  var usesQuickPreview = true
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -510,7 +515,7 @@ struct OverviewOpenOptions: View {
       .pickerStyle(.menu)
       .labelsHidden()
       .accessibilityIdentifier("settings.overviewDoubleClick")
-      Text(LibrarySearchL10n.text("overview.open.spaceHelp"))
+      Text(LibrarySearchL10n.text(usesQuickPreview ? "quickPreview.help" : "overview.open.spaceHelp"))
         .font(ViewerUIMetrics.font(.caption)).foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
     }

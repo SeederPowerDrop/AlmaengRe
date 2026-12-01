@@ -56,22 +56,14 @@ struct ExternalVolumeCapacityTests {
     marks.toggle(.one, for: asset)
     marks.toggle(.q, for: asset)
     marks.flush()
-    let errorRecorder = CopyErrorRecorder()
-    let worker = BatchFileOperator(copyFile: { original, staging in
-      // Execute the real native copy. Record, but never synthesize, its errno.
-      do { try BatchFileOperator.copyExclusively(original, staging) }
-      catch {
-        errorRecorder.record(error as NSError)
-        throw error
-      }
-    })
     let plan = try BatchFileOperationPlanner.plan(assets: [asset], operation: .move,
       destinationFolder: destination)
-    let result = await worker.execute(plan)
+    let result = await BatchFileOperator().execute(plan)
     #expect(!result.wasCancelled && result.completed.isEmpty && result.failures.count == 1)
-    let copyError = try #require(errorRecorder.error())
-    #expect(copyError.domain == NSPOSIXErrorDomain && copyError.code == Int(ENOSPC),
-      "Expected a real disk-full error, received \(copyError)")
+    // Both staging on APFS and direct exclusive copy on exFAT must surface disk full.
+    let diskFull = NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC)).localizedDescription
+    #expect(result.failures.first?.sourceURL == source)
+    #expect(result.failures.first?.message == diskFull)
     #expect(try BatchFileOperationSourceSnapshot.capture(source) == snapshot)
     #expect(PhotoMarkFileIdentity.read(source)?.key == identity)
     #expect(try FileManager.default.contentsOfDirectory(atPath: destination.path).isEmpty)
@@ -99,12 +91,6 @@ struct ExternalVolumeCapacityTests {
     return info.st_dev
   }
 
-  private final class CopyErrorRecorder: @unchecked Sendable {
-    private let lock = NSLock()
-    private var recorded: NSError?
-    func record(_ error: NSError) { lock.lock(); defer { lock.unlock() }; recorded = error }
-    func error() -> NSError? { lock.lock(); defer { lock.unlock() }; return recorded }
-  }
 }
 
 /// Refuse physical removable disks even when the opt-in environment variable is

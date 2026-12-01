@@ -151,3 +151,6 @@
 "filter.includeRule" = "Einzuschließende Markierungen abgleichen";
 "filter.includeSummaryFormat" = "Einschließen: %@";
 "filter.excludeSummaryFormat" = "Ausschließen: %@";
+"filter.scopeTitle" = "Klassifizierte Ergebnisse anzeigen";
+"filter.includeAnySummaryFormat" = "Mindestens eine einschließen · %@";
+"filter.includeAllSummaryFormat" = "Alle einschließen · %@";

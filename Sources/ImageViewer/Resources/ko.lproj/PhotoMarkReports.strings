@@ -17,7 +17,7 @@
 
 "export.title" = "CSV 내보내기…";
 "export.countFormat" = "현재 분류된 파일 %d개";
-"export.detail" = "저장된 전체 분류에서 파일 위치, 현재 분류와 날짜, 이전 분류 2회와 날짜를 내보냅니다.";
+"export.detail" = "전체 분류 파일의 이름·위치·확장자·최근 확인한 용량과 현재 포함 최근 3회의 분류 내용·일시를 내보냅니다.";
 "export.historyHint" = "이전 버전에서 저장하지 않은 분류 날짜와 이력은 미기록으로 표시됩니다.";
 "export.progress" = "CSV를 저장하는 중…";
 "export.successFormat" = "%d개 파일의 분류를 CSV로 저장했습니다.";
@@ -38,3 +38,9 @@
 "csv.unavailable" = "확인 필요";
 "csv.unknown" = "미기록";
 "csv.none" = "분류 없음";
+"csv.fullPath" = "전체 파일 경로";
+"csv.fileExtension" = "확장자";
+"csv.sizeBytes" = "용량 (바이트)";
+"csv.size" = "용량";
+"export.currentTitle" = "현재 결과 CSV…";
+"export.currentHelp" = "현재 폴더의 검색·분류·확장자 조건에 맞는 분류 파일을 화면 정렬 순서로 내보냅니다.";

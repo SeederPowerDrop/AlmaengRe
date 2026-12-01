@@ -873,3 +873,14 @@
 "cache.usageHelp" = "RAM은 재사용 비트맵의 추정 크기이며 앱 전체 메모리와 다릅니다. 디스크는 저장된 썸네일 파일의 합계입니다.";
 "cache.clearHelp" = "비우기를 해도 원본·설정·현재 화면은 유지됩니다. 필요한 미리보기는 다시 만듭니다.";
 "cache.clearFailed" = "일부 디스크 캐시를 비우지 못했습니다. 남은 용량을 확인하고 다시 시도해 주세요.";
+
+// Memory cache profiles
+"cache.profile.title" = "캐시 사용량";
+"cache.profile.light" = "라이트";
+"cache.profile.standard" = "일반";
+"cache.profile.raw" = "RAW";
+"cache.profile.detail.light" = "적은 메모리로 가볍게 탐색합니다.";
+"cache.profile.detail.standard" = "현재 로딩 모드에 맞춰 균형 있게 보관합니다.";
+"cache.profile.detail.raw" = "큰 RAW를 왕복할 때 정밀 이미지를 더 많이 재사용합니다.";
+"cache.profile.budget" = "정상 사용 시 캐시 상한: 정밀 이미지 %@ · 썸네일 %@";
+"cache.profile.help" = "메모리를 미리 점유하지 않습니다. 앱 전체 메모리 제한은 아니며, 다른 앱 사용이나 메모리 압박 시 자동으로 줄입니다. 원본 품질과 디스크 캐시 용량은 바뀌지 않습니다.";

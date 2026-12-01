@@ -873,3 +873,14 @@
 "cache.usageHelp" = "RAMは再利用するビットマップの推定容量で、アプリ全体のメモリ使用量とは異なります。ディスク容量は保存済みサムネイルファイルの合計です。";
 "cache.clearHelp" = "消去しても元のファイル、設定、現在の表示は維持されます。必要なプレビューは再生成されます。";
 "cache.clearFailed" = "一部のディスクキャッシュを消去できませんでした。残りの容量を確認して、もう一度お試しください。";
+
+// Memory cache profiles
+"cache.profile.title" = "キャッシュ使用量";
+"cache.profile.light" = "ライト";
+"cache.profile.standard" = "標準";
+"cache.profile.raw" = "RAW";
+"cache.profile.detail.light" = "少ないメモリで軽快に閲覧します。";
+"cache.profile.detail.standard" = "読み込みモードに応じてバランスよく保持します。";
+"cache.profile.detail.raw" = "大きなRAWを行き来するとき、高精細画像をより多く再利用します。";
+"cache.profile.budget" = "通常時のキャッシュ上限：高精細画像 %@ · サムネイル %@";
+"cache.profile.help" = "メモリは必要に応じて確保します。アプリ全体のメモリ上限ではありません。非アクティブ時やメモリ不足時には自動的に縮小します。原本の品質とディスクキャッシュ容量は変わりません。";

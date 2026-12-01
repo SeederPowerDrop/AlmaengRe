@@ -17,7 +17,7 @@
 
 "export.title" = "Xuất CSV…";
 "export.countFormat" = "Số tệp hiện đã phân loại: %d";
-"export.detail" = "Xuất toàn bộ phân loại đã lưu, gồm vị trí tệp, phân loại hiện tại và ngày, cùng hai lần phân loại trước và ngày tương ứng.";
+"export.detail" = "Xuất tên, vị trí, phần mở rộng, dung lượng ghi nhận gần nhất và ba trạng thái phân loại gần nhất kèm thời gian, bao gồm trạng thái hiện tại.";
 "export.historyHint" = "Ngày và lịch sử phân loại không được các phiên bản cũ lưu lại sẽ hiển thị là Chưa ghi nhận.";
 "export.progress" = "Đang lưu CSV…";
 "export.successFormat" = "Đã lưu phân loại của %d tệp vào CSV.";
@@ -38,3 +38,9 @@
 "csv.unavailable" = "Cần kiểm tra";
 "csv.unknown" = "Chưa ghi nhận";
 "csv.none" = "Không có phân loại";
+"csv.fullPath" = "Đường dẫn đầy đủ";
+"csv.fileExtension" = "Phần mở rộng";
+"csv.sizeBytes" = "Dung lượng (byte)";
+"csv.size" = "Dung lượng";
+"export.currentTitle" = "CSV kết quả hiện tại…";
+"export.currentHelp" = "Xuất các tệp đã phân loại khớp thư mục và bộ lọc hiện tại theo thứ tự đang hiển thị.";

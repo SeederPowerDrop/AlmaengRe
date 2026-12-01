@@ -17,7 +17,7 @@
 
 "export.title" = "Exporter en CSV…";
 "export.countFormat" = "Fichiers actuellement classés : %d";
-"export.detail" = "Exporte tous les classements enregistrés : emplacement des fichiers, classement actuel et sa date, ainsi que les deux classements précédents et leurs dates.";
+"export.detail" = "Exporte tous les fichiers classés avec nom, emplacement, extension, dernière taille connue et les trois derniers états de classification datés, dont l’état actuel.";
 "export.historyHint" = "Les dates et l’historique de classement non sauvegardés par les anciennes versions sont indiqués comme « Non enregistré ».";
 "export.progress" = "Enregistrement du CSV…";
 "export.successFormat" = "Classements de %d fichiers enregistrés en CSV.";
@@ -38,3 +38,9 @@
 "csv.unavailable" = "À vérifier";
 "csv.unknown" = "Non enregistré";
 "csv.none" = "Aucun classement";
+"csv.fullPath" = "Chemin complet";
+"csv.fileExtension" = "Extension";
+"csv.sizeBytes" = "Taille (octets)";
+"csv.size" = "Taille";
+"export.currentTitle" = "CSV des résultats actuels…";
+"export.currentHelp" = "Exporte les fichiers classés correspondant au dossier et aux filtres actuels dans l’ordre affiché.";

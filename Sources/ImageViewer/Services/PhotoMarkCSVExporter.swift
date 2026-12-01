@@ -13,7 +13,8 @@ enum PhotoMarkCSVExporter {
     }
 
     static let columns = ["folder", "filename", "classification", "classifiedAt",
-      "previous1", "previous1At", "previous2", "previous2At", "archive", "availability"]
+      "previous1", "previous1At", "previous2", "previous2At", "archive", "availability",
+      "fullPath", "fileExtension", "sizeBytes", "size"]
     subscript(_ key: String) -> String { values[key] ?? key }
   }
 
@@ -48,9 +49,15 @@ enum PhotoMarkCSVExporter {
       let folder = record.sourceURL.map {
         record.archiveEntryPath == nil ? $0.deletingLastPathComponent().path : $0.path
       } ?? strings["unknown"]
+      let filePath = record.archiveEntryPath ?? record.sourceURL?.path
       append([folder, filename, description(record.current), timestamp(record.current.changedAt),
         description(first), timestamp(first?.changedAt), description(second), timestamp(second?.changedAt),
-        record.archiveEntryPath ?? "", strings[record.isUnavailable ? "unavailable" : "available"]])
+        record.archiveEntryPath ?? "", strings[record.isUnavailable ? "unavailable" : "available"],
+        record.sourceURL?.path ?? strings["unknown"],
+        filePath.map { URL(fileURLWithPath: $0).pathExtension.lowercased() } ?? strings["unknown"],
+        record.byteCount.map(String.init) ?? strings["unknown"],
+        record.byteCount.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }
+          ?? strings["unknown"]])
     }
     return output
   }

@@ -90,12 +90,17 @@ final class ViewerFrameLoader: ObservableObject {
   private let multiImageSettleDelay: Duration
   private let waitForSettling: SettleWait
   private let failureReason: FailureReason
+  private let now: () -> TimeInterval
+  private let adaptsRAWNavigation: Bool
+  private var rawContentStartedAt: TimeInterval?
+  private var rawContentQuietDelay: Duration = .zero
 
   init(
     settleDelay: Duration? = nil,
     rawNavigationSettleDelay: Duration? = nil,
     editingSettleDelay: Duration? = nil,
     multiImageSettleDelay: Duration? = nil,
+    now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
     waitForSettling: @escaping SettleWait = { try await Task.sleep(for: $0) },
     failureReason: @escaping FailureReason = { error, url in
       await MediaLoadFailure.message(for: error, url: url)
@@ -109,6 +114,8 @@ final class ViewerFrameLoader: ObservableObject {
     self.multiImageSettleDelay = multiImageSettleDelay ?? settleDelay ?? .milliseconds(450)
     self.waitForSettling = waitForSettling
     self.failureReason = failureReason
+    self.now = now
+    self.adaptsRAWNavigation = settleDelay == nil && rawNavigationSettleDelay == nil
   }
 
   deinit {
@@ -124,17 +131,40 @@ final class ViewerFrameLoader: ObservableObject {
     onReady: @escaping (ImageAsset) -> Void = { _ in }
   ) {
     guard target?.request != request else { return }
-    let isNavigatingRAW = target.map { $0.request.asset.id != request.asset.id } == true
-      && ImageFormatRegistry.cameraRAWExtensions.contains(request.asset.fileExtension)
+    let isRAW = ImageFormatRegistry.cameraRAWExtensions.contains(request.asset.fileExtension)
+    let isNavigatingRAW = target.map { $0.request.asset.id != request.asset.id } == true && isRAW
     let isEditing = target.map {
       $0.request.asset.id == request.asset.id && $0.request.adjustments != request.adjustments
     } == true
     // A first RAW preview also supplies fitted geometry. Give it the same bounded
     // head start as navigation, avoiding an oversized decode that cannot stop
     // halfway when that preview replaces the conservative viewport request.
-    let refinementDelay = request.loadingPolicy == .responsive ? multiImageSettleDelay
+    let previousWasSettled = presentation?.revision == target?.revision
+      && presentation?.refinedPixelSize != nil
+    if target?.request.hasSameContent(as: request) != true {
+      rawContentStartedAt = isRAW ? now() : nil
+      // Reading a settled photo and then moving once needs only the normal quiet
+      // window. Repeated navigation while detail is pending retains the longer
+      // RAW guard, protecting noninterruptible sensor development from key repeat.
+      rawContentQuietDelay = isEditing ? editingSettleDelay
+        : isNavigatingRAW && !(adaptsRAWNavigation && previousWasSettled)
+          ? rawNavigationSettleDelay : settleDelay
+    }
+    var refinementDelay = request.loadingPolicy == .responsive ? multiImageSettleDelay
       : isEditing ? editingSettleDelay
-      : (isNavigatingRAW || request.awaitsPreviewGeometry) ? rawNavigationSettleDelay : settleDelay
+      : request.awaitsPreviewGeometry ? rawNavigationSettleDelay
+      : isNavigatingRAW ? rawContentQuietDelay : settleDelay
+    if isRAW, request.loadingPolicy == .quality, request.adjustments.isIdentity,
+      let previous = target?.request, previous.hasSameContent(as: request),
+      previous.awaitsPreviewGeometry, !request.awaitsPreviewGeometry,
+      presentation?.request.hasSameContent(as: request) == true,
+      presentation?.refinedPixelSize == nil, let started = rawContentStartedAt
+    {
+      // The preview supplied geometry, not new user input. Do not start a fresh
+      // quiet window after that source work. Slow/failed previews still have the
+      // original bounded fallback above; edits and large pages keep their policy.
+      refinementDelay = max(.zero, rawContentQuietDelay - .seconds(max(0, now() - started)))
+    }
     revision &+= 1
     let work = Work(request: request, revision: revision, preview: preview,
       render: render, onReady: onReady)
@@ -273,6 +303,8 @@ final class ViewerFrameLoader: ObservableObject {
     renderTask = nil
     isCheckingCachedRender = false
     target = nil
+    rawContentStartedAt = nil
+    rawContentQuietDelay = .zero
     presentation = nil
     errorMessage = nil
   }

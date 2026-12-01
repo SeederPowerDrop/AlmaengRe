@@ -102,9 +102,9 @@ struct ImageResourceLimits: Equatable, Codable, Sendable {
 /// Pixel/detail policy remains independent: contention changes scheduling and caching.
 enum AdaptiveLoadingPolicy {
   static func limits(mode: ImageLoadingMode, snapshot: ImageResourceSnapshot,
-    storage: ImageStorageKind) -> ImageResourceLimits {
+    storage: ImageStorageKind, cacheProfile: ImageCacheProfile = .standard) -> ImageResourceLimits {
     // Hardware observations stay native; Rust owns the complete adaptive budget policy.
     // This by-value boundary is total and performs no serialization or allocation.
-    RustImageEngine.limits(mode: mode, snapshot: snapshot, storage: storage)
+    RustImageEngine.limits(mode: mode, snapshot: snapshot, storage: storage, cacheProfile: cacheProfile)
   }
 }

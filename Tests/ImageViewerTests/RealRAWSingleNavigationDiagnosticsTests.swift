@@ -37,7 +37,8 @@ struct RealRAWSingleNavigationDiagnosticsTests {
     let pixels = Int(env["RAW_SINGLE_PIXELS"] ?? "3072") ?? 3072
     var snapshot = ImageResourceSnapshot.currentHardware
     snapshot.isAppActive = true
-    let governor = ImageResourceGovernor(mode: .comfortable, snapshot: snapshot, storageOverride: .internalSSD)
+    let profile = ImageCacheProfile(rawValue: env["IMAGEVIEWER_CACHE_PROFILE"] ?? "") ?? .standard
+    let governor = ImageResourceGovernor(mode: .comfortable, cacheProfile: profile, snapshot: snapshot, storageOverride: .internalSSD)
     let pipeline = ImagePipeline(governor: governor)
     await pipeline.setViewerVisibleItemCount(1, prefersUneditedRAWFrames: true)
     let thumbnails = ThumbnailPipeline(governor: governor, diskCache: nil)
@@ -86,7 +87,7 @@ struct RealRAWSingleNavigationDiagnosticsTests {
     }
     let cache = await pipeline.cacheSnapshot()
     let thumbs = await thumbnails.cacheSnapshot()
-    let value: [String: Any] = ["fallback": fallback, "requestedPixels": pixels, "nonemptyCorpusCount": all.count,
+    let value: [String: Any] = ["cacheProfile": profile.rawValue, "fallback": fallback, "requestedPixels": pixels, "nonemptyCorpusCount": all.count,
       "visits": results, "wallSeconds": ProcessInfo.processInfo.systemUptime - wallStart,
       "cpuSeconds": cpuSeconds() - cpuStart, "cacheBytes": cache.byteCount, "cacheLimit": cache.byteLimit,
       "thumbnailBytes": thumbs.byteCount, "thumbnailLimit": thumbs.byteLimit,
@@ -114,7 +115,9 @@ struct RealRAWSingleNavigationDiagnosticsTests {
     resources.memoryPressure = .normal
     resources.lowPowerMode = false
     resources.cpuBusyFraction = 0.1
-    let governor = ImageResourceGovernor(mode: .comfortable, snapshot: resources,
+    let profile = ImageCacheProfile(rawValue: env["IMAGEVIEWER_CACHE_PROFILE"] ?? "") ?? .standard
+    defaults.set(profile.rawValue, forKey: "ImageViewer.ImageCacheProfile.v1")
+    let governor = ImageResourceGovernor(mode: .comfortable, cacheProfile: profile, snapshot: resources,
       storageOverride: .internalSSD, monitorsMemoryPressure: false)
     let store = AppStore(defaults: defaults, monitorsSystemResources: false,
       thumbnailDiskCache: nil, resourceGovernor: governor)
@@ -174,7 +177,7 @@ struct RealRAWSingleNavigationDiagnosticsTests {
       results.append(["visit":visit,"index":ordinal,"bytes":store.assets[index].byteCount ?? 0,"events":events])
     }
     let cache = await store.pipeline.cacheSnapshot()
-    let fields: [String: Any] = ["nativeCanvas":true,"visits":results,"wallSeconds":ProcessInfo.processInfo.systemUptime-wall,
+    let fields: [String: Any] = ["cacheProfile":profile.rawValue,"nativeCanvas":true,"visits":results,"wallSeconds":ProcessInfo.processInfo.systemUptime-wall,
       "cpuSeconds":cpuSeconds()-cpu,"cacheBytes":cache.byteCount,"cacheLimit":cache.byteLimit,
       "sourceVersionsUnchanged":chosen.map { ImageFileVersion(url:store.assets[$0].url) } == versions,
       "scope":"production ViewerCanvas plus AppStore in native NSHostingView, 1920x1000 at displayScale 2, fixed foreground nominal normal-pressure policy with live resource monitors disabled; accepted image state not physical paint; OS caches and physical CPU thermals uncontrolled"]

@@ -7,6 +7,58 @@ import Testing
 @MainActor
 @Suite("빠른 이미지 이동 중 표시 유지와 비동기 프레임 교체")
 struct ViewerFrameLoaderTests {
+  @Test("RAW 비율 보완은 새 입력이 아니므로 이미 기다린 시간을 재사용한다",
+    arguments: [false, true])
+  func rawGeometryKeepsOriginalQuietWindow(rapidNavigation: Bool) async throws {
+    var time: TimeInterval = 0
+    let settling = ControlledViewerSettling()
+    let loader = ViewerFrameLoader(now: { time }, waitForSettling: { await settling.wait($0) })
+    let previews = ControlledViewerFrames()
+    let renders = ControlledViewerFrames()
+    defer { loader.stop(); Task { await settling.releaseAll() } }
+    func raw(_ number: Int, fitted: Bool = false) -> ViewerFrameRequest {
+      ViewerFrameRequest(asset: request(number).asset.replacingURL(
+        URL(fileURLWithPath: "/quiet-window-\(number).dng")),
+        maxPixelSize: fitted ? 3072 : 4608, adjustments: .identity,
+        prefersHDR: true, awaitsPreviewGeometry: !fitted)
+    }
+    load(raw(1), into: loader, previews: previews, renders: renders)
+    try await waitUntil { await previews.starts.count == 1 }
+    try await waitUntil { await settling.delays.count == 1 }
+    await previews.succeed(0, with: try frame(width: 512))
+    try await waitUntil { loader.presentation?.request == raw(1) }
+    var destination = 1
+    if rapidNavigation {
+      time = 0.02
+      destination = 2
+      load(raw(2), into: loader, previews: previews, renders: renders)
+      try await waitUntil { await previews.starts.count == 2 }
+      try await waitUntil { await settling.delays.count == 2 }
+      await previews.succeed(1, with: try frame(width: 512))
+      try await waitUntil { loader.presentation?.request == raw(2) }
+    }
+    let elapsed = rapidNavigation ? 0.05 : 0.20
+    time += elapsed
+    let fitted = raw(destination, fitted: true)
+    load(fitted, into: loader, previews: previews, renders: renders)
+    try await waitUntil { await settling.delays.count == (rapidNavigation ? 3 : 2) }
+    let delays = await settling.delays
+    #expect(delays.first == .milliseconds(280))
+    // Slow first preview has already consumed the normal quiet window. During
+    // key repeat, geometry must NOT shorten the remaining 280 ms guard to 120 ms.
+    let expected = rapidNavigation
+      ? max(.zero, Duration.milliseconds(280) - .seconds(time - 0.02)) : .zero
+    #expect(delays.last == expected)
+    #expect(await renders.starts.isEmpty)
+    await settling.releaseAll()
+    try await waitUntil { await renders.starts.count == 1 }
+    #expect(await renders.starts.first?.request == fitted)
+    await renders.succeed(0, with: try frame(width: 3072))
+    try await waitUntil { loader.presentation?.request == fitted }
+    #expect(loader.presentation?.request.prefersHDR == true)
+    #expect(loader.presentation?.frame.image.width == 3072)
+  }
+
   @Test("첫 RAW의 비율을 기다리며 시작한 큰 디코드를 취소하는 낭비를 막고 실패 시에도 진행한다")
   func initialRAWGeometryGetsBoundedPreviewHeadStart() async throws {
     let settling = ControlledViewerSettling()
@@ -175,7 +227,7 @@ struct ViewerFrameLoaderTests {
       try await waitUntil { loader.presentation?.request == requests[index] }
       #expect(await renders.starts.count == 1)
     }
-    #expect(await settling.delays == [.milliseconds(120), .milliseconds(280), .milliseconds(280)])
+    #expect(await settling.delays == [.milliseconds(120), .milliseconds(120), .milliseconds(280)])
     // Finish both waits after navigation; cancellation must prevent the middle
     // file's native RAW decoder from starting, even if its wait completed late.
     await settling.release(1)

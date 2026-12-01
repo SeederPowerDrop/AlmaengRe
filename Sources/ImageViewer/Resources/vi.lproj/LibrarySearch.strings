@@ -47,3 +47,10 @@
 "overview.open.viewer" = "Mở trong trình xem";
 "overview.open.focus" = "Mở ở chế độ tập trung";
 "overview.open.spaceHelp" = "Phím Space luôn mở tệp đang chọn trong trình xem một mục.";
+
+/* Separate Space preview */
+"quickPreview.title" = "Xem trước AlmaengRe";
+"quickPreview.setting" = "Mở cửa sổ xem trước riêng bằng phím cách";
+"quickPreview.help" = "Nhấn phím cách để mở hoặc đóng, dùng phím mũi tên để duyệt tệp. Tắt để dùng thao tác phím cách trước đây. Phím tắt tùy chỉnh cho phím cách được ưu tiên.";
+"quickPreview.previous" = "Tệp trước";
+"quickPreview.next" = "Tệp tiếp theo";

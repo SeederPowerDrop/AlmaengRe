@@ -17,7 +17,7 @@
 
 "export.title" = "Export CSV…";
 "export.countFormat" = "Currently classified files: %d";
-"export.detail" = "Exports all saved classifications, including file locations, current classifications and dates, and the two previous classifications and their dates.";
+"export.detail" = "Export all classified files with names, locations, extensions, last known sizes, and the latest three classification states and dates including the current state.";
 "export.historyHint" = "Classification dates and history not saved by earlier versions are shown as Not recorded.";
 "export.progress" = "Saving CSV…";
 "export.successFormat" = "Saved classifications for %d files to CSV.";
@@ -38,3 +38,9 @@
 "csv.unavailable" = "Needs checking";
 "csv.unknown" = "Not recorded";
 "csv.none" = "No classification";
+"csv.fullPath" = "Full file path";
+"csv.fileExtension" = "Extension";
+"csv.sizeBytes" = "Size (bytes)";
+"csv.size" = "Size";
+"export.currentTitle" = "Current results CSV…";
+"export.currentHelp" = "Export classified files matching the current folder and filters in the displayed sort order.";

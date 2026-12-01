@@ -466,6 +466,74 @@ struct PhotoMarkFilterMenu: View {
   }
 }
 
+/// Keep the applied classification visible while browsing, including focus mode
+/// and empty results. Observe label edits without querying or decoding the library.
+struct PhotoMarkFilterScopeView: View {
+  @ObservedObject var store: AppStore
+  @ObservedObject var marks: PhotoMarkStore
+  @State private var isExporting = false
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 12) { heading; Spacer(minLength: 0); actions }
+        VStack(alignment: .leading, spacing: 8) { heading; actions }
+      }
+      if store.photoMarkFilter.unmarkedOnly {
+        Text(PhotoMarkL10n.text("filter.unmarked"))
+      } else {
+        condition(store.photoMarkFilter.slots, key: store.photoMarkFilter.matchesAll
+          ? "filter.includeAllSummaryFormat" : "filter.includeAnySummaryFormat")
+        condition(store.photoMarkFilter.excludedSlots, key: "filter.excludeSummaryFormat")
+      }
+      Text(store.libraryQuery.sort.title)
+        .foregroundStyle(.secondary)
+    }
+    .font(ViewerUIMetrics.font(.caption))
+    .fixedSize(horizontal: false, vertical: true)
+    .viewerFrame(maxWidth: .infinity, alignment: .leading)
+    .viewerPadding(.horizontal, 16)
+    .viewerPadding(.vertical, 10)
+    .background(ViewerTheme.accent.opacity(0.10))
+    .accessibilityIdentifier("photoMark.filterScope")
+  }
+
+  private var heading: some View {
+    Label(PhotoMarkL10n.text("filter.scopeTitle"), systemImage: "tag.fill")
+      .fontWeight(.semibold)
+      .foregroundStyle(ViewerTheme.accent)
+      .fixedSize(horizontal: true, vertical: false)
+  }
+
+  private var actions: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 10) { filterActions }
+      VStack(alignment: .leading, spacing: 8) { filterActions }
+    }
+  }
+
+  @ViewBuilder private var filterActions: some View {
+    PhotoMarkFilterMenu(store: store, marks: marks)
+    PhotoMarkCSVExportButton(marks: marks, assets: store.assets, isExporting: $isExporting)
+      .disabled(store.isLoading || store.isFiltering || store.isBatchBusy)
+    Button(PhotoMarkL10n.text("filter.reset")) { store.photoMarkFilter = PhotoMarkFilter() }
+      .fixedSize(horizontal: true, vertical: false)
+      .accessibilityIdentifier("photoMark.filterScope.clear")
+      .disabled(store.isBatchBusy || store.batchSheet != nil || store.isLoading
+        || store.isSavingMetadata || store.isExporting)
+  }
+
+  @ViewBuilder private func condition(_ slots: Set<PhotoMarkSlot>, key: String) -> some View {
+    if !slots.isEmpty {
+      let names = PhotoMarkSlot.allCases.filter { slots.contains($0) }.map {
+        "\($0.keyLabel) · \(displayName(for: $0, marks: marks))"
+      }.joined(separator: ", ")
+      Text(PhotoMarkL10n.format(key, names))
+        .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+}
+
 /// Both the library and comparison panes use the same include/exclude rules.
 /// Changing tabs edits a condition; it never clears the other tab's selection.
 struct PhotoMarkFilterEditor: View {

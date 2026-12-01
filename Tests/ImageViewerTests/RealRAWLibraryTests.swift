@@ -43,7 +43,7 @@ struct RealRAWLibraryTests {
 
     let scanStarted = ProcessInfo.processInfo.systemUptime
     let scanned: [ImageAsset]
-    do { scanned = try await ImageLibrary().scan(folder: folder) }
+    do { scanned = try await ImageLibrary().scan(folder: folder, includesVideos: true) }
     catch { throw FixtureError.scanFailed }
     let scanSeconds = ProcessInfo.processInfo.systemUptime - scanStarted
     let scanMatchesInventory = Set(scanned.map { $0.url.standardizedFileURL }) == inventory.supportedURLs
@@ -80,6 +80,15 @@ struct RealRAWLibraryTests {
     #expect(openedMatchesScan)
     try #require(!store.assets.isEmpty)
     store.presentationMode = .overview
+
+    let photoURLs = inventory.supportedURLs.filter { !MediaFormatRegistry.isPlaybackMedia($0) }
+    store.showsVideos = false
+    try await waitUntil { !store.isFiltering }
+    #expect(Set(store.assets.map { $0.url.standardizedFileURL }) == photoURLs)
+    #expect(store.allAssets.count == scanned.count)
+    store.showsVideos = true
+    try await waitUntil { !store.isFiltering }
+    #expect(Set(store.assets.map { $0.url.standardizedFileURL }) == inventory.supportedURLs)
 
     store.libraryQuery.formats = [.raw]
     try await waitUntil { !store.isFiltering }
@@ -168,6 +177,7 @@ struct RealRAWLibraryTests {
       "scan_seconds": scanSeconds,
       "open_seconds": openSeconds,
       "supported_count": scanned.count,
+      "photo_count": photoURLs.count,
       "raw_count": rawCount,
       "dng_count": inventory.dngCount,
       "empty_dng_count": inventory.emptyDNGCount,
@@ -198,7 +208,7 @@ struct RealRAWLibraryTests {
         // Match the scanner's handling of file symlinks while retaining the listed URL.
         let values = try url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         guard values.isRegularFile == true,
-          ImageFormatRegistry.canAttemptToDecode(url) else { continue }
+          MediaFormatRegistry.canAttemptToOpen(url, includesVideos: true) else { continue }
         let canonical = url.standardizedFileURL
         supported.insert(canonical)
         let suffix = url.pathExtension.lowercased()

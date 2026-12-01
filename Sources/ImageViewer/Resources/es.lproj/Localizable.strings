@@ -873,3 +873,14 @@
 "cache.usageHelp" = "La RAM estima el espacio de los mapas de bits reutilizables, no la memoria total de la app. El tamaño en disco suma los archivos de miniaturas guardados.";
 "cache.clearHelp" = "Se conservan los originales, los ajustes y la vista actual. Las vistas previas se vuelven a crear cuando se necesitan.";
 "cache.clearFailed" = "No se pudieron borrar algunos archivos de caché del disco. Comprueba el tamaño restante y vuelve a intentarlo.";
+
+// Memory cache profiles
+"cache.profile.title" = "Uso de caché";
+"cache.profile.light" = "Ligero";
+"cache.profile.standard" = "Normal";
+"cache.profile.raw" = "RAW";
+"cache.profile.detail.light" = "Explora con un menor consumo de memoria.";
+"cache.profile.detail.standard" = "Mantiene una caché equilibrada según el modo de carga.";
+"cache.profile.detail.raw" = "Reutiliza más imágenes detalladas al recorrer archivos RAW grandes.";
+"cache.profile.budget" = "Límites de caché en condiciones normales: imágenes detalladas %@ · miniaturas %@";
+"cache.profile.help" = "La memoria se asigna cuando se necesita. No es un límite de memoria total de la app; la caché se reduce cuando la app está inactiva o hay poca memoria. La calidad original y el tamaño de la caché en disco no cambian.";

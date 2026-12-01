@@ -47,3 +47,10 @@
 "overview.open.viewer" = "Open in viewer";
 "overview.open.focus" = "Open in focus view";
 "overview.open.spaceHelp" = "Space always opens the focused file in the single-item viewer.";
+
+/* Separate Space preview */
+"quickPreview.title" = "AlmaengRe Preview";
+"quickPreview.setting" = "Open a separate preview with Space";
+"quickPreview.help" = "Press Space to open or close the preview. Use arrow keys to browse files. Turn off to use the previous Space behavior. A custom Space shortcut takes priority.";
+"quickPreview.previous" = "Previous file";
+"quickPreview.next" = "Next file";

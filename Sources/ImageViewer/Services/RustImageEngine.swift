@@ -54,7 +54,7 @@ enum RustImageEngine {
     let op = "limits"; let mode: String; let snapshot: ImageResourceSnapshot; let storage: ImageStorageKind
   }
   static func limits(mode: ImageLoadingMode, snapshot: ImageResourceSnapshot,
-    storage: ImageStorageKind) -> ImageResourceLimits {
+    storage: ImageStorageKind, cacheProfile: ImageCacheProfile = .standard) -> ImageResourceLimits {
     let modeTag: UInt32 = switch mode {
     case .slow: 0
     case .normal: 1
@@ -70,7 +70,7 @@ enum RustImageEngine {
     }
     // A by-value POD boundary avoids JSON allocation/parsing in every admission.
     // Rust still owns every threshold; only enum representation is mapped here.
-    let value = am_resource_limits(AmResourcePolicyInput(
+    let value = am_resource_limits_with_cache_profile(AmResourcePolicyInput(
       physical_memory: snapshot.physicalMemory,
       active_processor_count: Int64(snapshot.activeProcessorCount),
       cpu_busy_fraction: snapshot.cpuBusyFraction ?? .nan,
@@ -78,7 +78,8 @@ enum RustImageEngine {
       apple_silicon: snapshot.appleSilicon ? 1 : 0,
       is_app_active: snapshot.isAppActive ? 1 : 0,
       low_power_mode: snapshot.lowPowerMode ? 1 : 0,
-      thermal: Int32(snapshot.thermal.rawValue), memory_pressure: Int32(snapshot.memoryPressure.rawValue)))
+      thermal: Int32(snapshot.thermal.rawValue), memory_pressure: Int32(snapshot.memoryPressure.rawValue)),
+      cacheProfile.engineTag)
     let priority: ImageExecutionPriority = switch value.visible_task_priority {
     case 2: .userInitiated
     case 1: .utility

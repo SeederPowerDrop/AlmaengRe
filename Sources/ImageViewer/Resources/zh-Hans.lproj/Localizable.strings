@@ -873,3 +873,14 @@
 "cache.usageHelp" = "内存数值为可复用位图的估算大小，并非应用的总内存用量。磁盘大小为已保存缩略图文件的总和。";
 "cache.clearHelp" = "清空后会保留原始文件、设置和当前视图。需要时会重新生成预览。";
 "cache.clearFailed" = "部分磁盘缓存未能清空。请查看剩余大小后重试。";
+
+// Memory cache profiles
+"cache.profile.title" = "缓存用量";
+"cache.profile.light" = "轻量";
+"cache.profile.standard" = "标准";
+"cache.profile.raw" = "RAW";
+"cache.profile.detail.light" = "以较少的内存流畅浏览。";
+"cache.profile.detail.standard" = "根据所选加载模式均衡保留缓存。";
+"cache.profile.detail.raw" = "来回浏览大型RAW文件时复用更多精细图像。";
+"cache.profile.budget" = "正常情况下的缓存上限：精细图像 %@ · 缩略图 %@";
+"cache.profile.help" = "内存按需分配。这不是应用总内存上限；应用不活跃或内存紧张时会自动缩减缓存。原始质量和磁盘缓存容量保持不变。";

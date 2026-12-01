@@ -151,3 +151,6 @@
 "filter.includeRule" = "Coincidencia de etiquetas incluidas";
 "filter.includeSummaryFormat" = "Incluir: %@";
 "filter.excludeSummaryFormat" = "Excluir: %@";
+"filter.scopeTitle" = "Viendo resultados por clasificación";
+"filter.includeAnySummaryFormat" = "Incluir cualquiera · %@";
+"filter.includeAllSummaryFormat" = "Incluir todas · %@";

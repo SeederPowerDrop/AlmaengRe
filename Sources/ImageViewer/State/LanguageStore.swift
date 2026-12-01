@@ -35,6 +35,10 @@ final class LanguageStore: ObservableObject {
   }
 
   var locale: Locale {
+    Self.locale(languageIdentifier: languageIdentifier, regionalLocale: regionalLocale)
+  }
+
+  static func locale(languageIdentifier: String, regionalLocale: Locale = .current) -> Locale {
     // SwiftUI uses this language for LocalizedStringKey. Keep the user's region,
     // calendar, numbering, currency and hour-cycle preferences separately.
     let language = Locale.Language(identifier: languageIdentifier)

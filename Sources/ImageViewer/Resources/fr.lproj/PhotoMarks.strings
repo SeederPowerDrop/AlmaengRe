@@ -151,3 +151,6 @@
 "filter.includeRule" = "Correspondance des étiquettes incluses";
 "filter.includeSummaryFormat" = "Inclure : %@";
 "filter.excludeSummaryFormat" = "Exclure : %@";
+"filter.scopeTitle" = "Affichage par classification";
+"filter.includeAnySummaryFormat" = "Inclure au moins une · %@";
+"filter.includeAllSummaryFormat" = "Inclure toutes · %@";

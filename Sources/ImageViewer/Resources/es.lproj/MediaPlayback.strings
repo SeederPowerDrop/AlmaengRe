@@ -10,11 +10,11 @@
 "grid.play" = "Reproducir";
 "grid.pause" = "Pausar";
 "single.autoplay" = "Reproducción automática";
-"single.autoplay.help" = "En la vista individual, los vídeos y audios se reproducen al permanecer unos 0,15 segundos en un archivo. Desactiva esta opción para iniciar con Reproducir o Espacio. El sonido está silenciado por defecto; actívalo para este archivo o hasta cerrar la app con el botón de sonido.";
+"single.autoplay.help" = "En la vista individual, los vídeos y audios se reproducen al permanecer unos 0,15 segundos en un archivo. Desactiva esta opción para iniciar con Reproducir. El sonido está silenciado por defecto; actívalo para este archivo o hasta cerrar la app con el botón de sonido.";
 "single.shortcutHint" = "Espacio: reproducir/pausar · Sonido: este archivo → mantener → silenciar";
 "single.setting" = "Vídeo y audio en vista individual";
 "single.automatic" = "Reproducir tras una pausa";
-"single.manual" = "Reproducir con un clic o Espacio";
+"single.manual" = "Haz clic para reproducir";
 "single.mute" = "Silenciar";
 "single.unmute" = "Activar sonido";
 "single.sound.help" = "Cada clic alterna entre sonido para este archivo, mantener el sonido hasta cerrar la app y silenciar. Mantener el sonido se aplica a archivos nuevos y otras vistas. La reproducción y la pausa se controlan por separado.";
