@@ -16,13 +16,25 @@ ZIP을 풀고 **알맹Re.app**을 **Applications**로 옮겨 설치합니다. �
 
 **과거 성능 개선:** [성능 개선 연혁](docs/performance/history.ko.md)에서 9월 로딩 설계, 10월 선로딩·캐시 왕복·혼합 사용 검증, 11월 RAW 복귀·크기 조절 개선과 미채택 실험을 확인하세요.
 
-## 1.5.4 화면
+## 알맹Re 1.5.4 화면
 
-합성 데모 이미지로 촬영한 실제 알맹Re 1.5.4 화면입니다.
+합성 데모 사진과 영상으로 촬영한 실제 앱 화면입니다.
 
-![몽땅보기에서 사진 분류](docs/images/1.5.4-classification.png)
+### 시작 화면
 
-![분류 결과와 CSV 내보내기](docs/images/1.5.4-filter.png)
+![알맹Re 1.5.4 시작 화면](docs/images/1.5.4-home.png)
+
+### 사진 분류와 CSV 내보내기
+
+![사진 분류 결과와 CSV 내보내기](docs/images/1.5.4-filter.png)
+
+### 몽땅보기와 사진 탐색
+
+![몽땅보기 사진 탐색](docs/images/1.5.4-overview.png)
+
+### 영상과 파일 정리
+
+![영상 재생과 탐색](docs/images/1.5.4-video.png)
 
 ## 핵심 기능 화면으로 보기
 
