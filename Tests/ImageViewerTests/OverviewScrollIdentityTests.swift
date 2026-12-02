@@ -85,6 +85,33 @@ struct OverviewScrollIdentityTests {
     let scroll = try #require(scrollView(in: host))
     let initialOrigin = scroll.contentView.bounds.origin.y
     try await settle(host)
+    // Wrapping left in the preview moves the cursor across the full collection.
+    // While the panel is open the grid stays put, then reveals that last tile.
+    let beforePreview = scroll.contentView.bounds.origin.y
+    store.wrapsNavigation = true
+    store.openQuickPreview(presentWindow: false)
+    let preview = try #require(store.quickPreviewController)
+    defer { preview.requestClose() }
+    preview.session.navigate(.left)
+    #expect(store.currentIndex == 728)
+    try await settle(host)
+    #expect(abs(scroll.contentView.bounds.origin.y - beforePreview) < 1)
+    preview.requestClose()
+    try await wait("preview_reveals_last_tile", diagnostics: {
+      snapshot(store: store, preloader: preloader, host: host, scroll: scroll)
+    }) {
+      host.layoutSubtreeIfNeeded(); host.displayIfNeeded()
+      return preloader.visibleIndices.contains(728)
+    }
+    #expect(scrollRequests.last?.index == 728 && scrollRequests.last?.animated == false)
+    store.select(index: 0)
+    try await wait("preview_returns_to_first_tile", diagnostics: {
+      snapshot(store: store, preloader: preloader, host: host, scroll: scroll)
+    }) {
+      host.layoutSubtreeIfNeeded(); host.displayIfNeeded()
+      return preloader.visibleIndices.contains(0)
+    }
+    try await settle(host)
     for index in [1, 2, 0] {
       store.select(index: index)
       try await wait("nearby_focus_\(index)", diagnostics: {

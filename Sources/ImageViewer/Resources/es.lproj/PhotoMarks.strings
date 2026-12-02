@@ -154,3 +154,5 @@
 "filter.scopeTitle" = "Viendo resultados por clasificación";
 "filter.includeAnySummaryFormat" = "Incluir cualquiera · %@";
 "filter.includeAllSummaryFormat" = "Incluir todas · %@";
+"panel.options" = "Opciones de clasificación";
+"panel.controls" = "Controles de clasificación";

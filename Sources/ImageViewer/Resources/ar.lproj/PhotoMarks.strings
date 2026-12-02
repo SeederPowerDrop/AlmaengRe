@@ -154,3 +154,5 @@
 "filter.scopeTitle" = "عرض نتائج التصنيف";
 "filter.includeAnySummaryFormat" = "تضمين أي منها · %@";
 "filter.includeAllSummaryFormat" = "تضمين الكل · %@";
+"panel.options" = "خيارات التصنيف";
+"panel.controls" = "عناصر التحكم في التصنيف";

@@ -44,3 +44,6 @@
 "csv.size" = "Tamaño";
 "export.currentTitle" = "CSV de resultados actuales…";
 "export.currentHelp" = "Exporta los archivos clasificados que coinciden con la carpeta y los filtros actuales en el orden mostrado.";
+"delete.one" = "Eliminar aviso";
+"delete.all" = "Borrar todos los avisos";
+"delete.explanation" = "Se borran los avisos del informe. Se conservan los archivos, las clasificaciones y su historial para CSV.";

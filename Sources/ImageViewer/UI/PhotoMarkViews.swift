@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// The arrangement mirrors the twelve keys under the user's left hand.
 /// No keyboard shortcuts are attached to these buttons: the window's existing
 /// event monitor owns plain-key routing and leaves text entry alone.
 struct PhotoMarkPanel: View {
@@ -9,40 +8,20 @@ struct PhotoMarkPanel: View {
   @ObservedObject var marks: PhotoMarkStore
   @ObservedObject var shortcuts: ShortcutStore
 
-  private let columns = Array(repeating: GridItem(.flexible(minimum: 78), spacing: 6), count: 4)
+  @State private var showsHelp = false
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      if store.presentationMode == .folderComparison { targetPicker }
+    VStack(alignment: .leading, spacing: 5) {
       ViewThatFits(in: .horizontal) {
-        HStack(alignment: .center, spacing: 18) {
-          summary.viewerFrame(width: 190, alignment: .leading)
-          keyboard.viewerFrame(minWidth: 330, maxWidth: 660)
-          closeButton
-        }
-        VStack(alignment: .leading, spacing: 10) {
-          HStack(alignment: .top) {
-            summary
-            Spacer(minLength: 12)
-            closeButton
-          }
-          keyboard
+        header(includesComparisonTarget: true)
+        VStack(alignment: .leading, spacing: 5) {
+          header(includesComparisonTarget: false)
+          if store.presentationMode == .folderComparison { targetPicker }
         }
       }
-      if store.presentationMode == .overview
-        || (store.presentationMode == .viewer && store.imagesPerPage > 1) {
-        Label(PhotoMarkL10n.text("panel.selectionHint"), systemImage: "checkmark.square")
-          .font(ViewerUIMetrics.font(.caption2))
-          .foregroundStyle(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
-      }
-      if store.presentationMode == .folderComparison
-        ? (store.folderComparison.first.photoMarkFilter.isActive || store.folderComparison.second.photoMarkFilter.isActive)
-        : store.photoMarkFilter.isActive {
-        Text(PhotoMarkL10n.text("panel.filterStable"))
-          .font(ViewerUIMetrics.font(.caption2))
-          .foregroundStyle(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
+      ViewThatFits(in: .horizontal) {
+        keyboard(columns: 6).viewerFrame(minWidth: 620)
+        keyboard(columns: 4)
       }
       if let error = marks.errorMessage {
         Text(error)
@@ -52,11 +31,84 @@ struct PhotoMarkPanel: View {
           .textSelection(.enabled)
       }
     }
-    .viewerPadding(.horizontal, 16)
-    .viewerPadding(.vertical, 12)
+    .viewerPadding(.horizontal, 12)
+    .viewerPadding(.vertical, 6)
     .viewerFrame(maxWidth: .infinity, alignment: .leading)
     .background(ViewerTheme.panelGradient)
-    .overlay(alignment: .top) { Rectangle().fill(ViewerTheme.separator).viewerFrame(height: 1) }
+  }
+
+  private func header(includesComparisonTarget: Bool) -> some View {
+    HStack(spacing: 8) {
+      Label(PhotoMarkL10n.text("panel.title"), systemImage: "tag.fill")
+        .fontWeight(.semibold)
+        .foregroundStyle(ViewerTheme.accent)
+        .fixedSize()
+      if !marks.isReady && marks.errorMessage == nil {
+        ProgressView().controlSize(.mini)
+          .accessibilityLabel(PhotoMarkL10n.text("panel.loading"))
+      }
+      Text(targetDescription)
+        .fontWeight(hasBatchSelection ? .semibold : .regular)
+        .foregroundStyle(hasBatchSelection ? ViewerTheme.accent : Color.secondary)
+        .lineLimit(1)
+        .truncationMode(.middle)
+        .help(targetDescription)
+        .accessibilityIdentifier("photoMark.targetSummary")
+        .viewerFrame(maxWidth: .infinity, alignment: .leading)
+      if includesComparisonTarget && store.presentationMode == .folderComparison { targetPicker }
+      options
+      closeButton
+    }
+    .font(ViewerUIMetrics.font(.caption))
+  }
+
+  private var options: some View {
+    Menu {
+      Button { store.presentPhotoMarkEditor() } label: {
+        Label(PhotoMarkL10n.text("labels.edit"), systemImage: "pencil")
+      }
+      .disabled(!store.canEditPhotoMarkLabels)
+      Button { store.showsPhotoMarkTrackingReport = true } label: {
+        Label(BatchActionsL10n.text("report.menu"), systemImage: "doc.text.magnifyingglass")
+      }
+      .disabled(!store.canEditPhotoMarkLabels)
+      Button { showsHelp = true } label: {
+        Label(PhotoMarkL10n.text("panel.controls"), systemImage: "questionmark.circle")
+      }
+    } label: {
+      Image(systemName: "ellipsis.circle")
+        .accessibilityLabel(PhotoMarkL10n.text("panel.options"))
+    }
+    .menuIndicator(.hidden)
+    .menuStyle(.borderlessButton)
+    .fixedSize()
+    .help(PhotoMarkL10n.text("panel.options"))
+    .accessibilityIdentifier("photoMark.panel.options")
+    .popover(isPresented: $showsHelp, arrowEdge: .top) {
+      VStack(alignment: .leading, spacing: 8) {
+        Text(PhotoMarkL10n.text("panel.controls")).font(.headline)
+        Text(store.presentationMode == .viewer && store.imagesPerPage > 1
+          ? ViewerNavigationHintText.markingPanelHint(shortcuts: shortcuts)
+          : PhotoMarkL10n.text(store.presentationMode == .overview ? "panel.gridHint" : "panel.hint"))
+        if store.presentationMode == .overview || (store.presentationMode == .viewer && store.imagesPerPage > 1) {
+          Text(PhotoMarkL10n.text("panel.selectionHint"))
+        }
+        if hasActiveFilter {
+          Text(PhotoMarkL10n.text("panel.filterStable"))
+        }
+      }
+      .font(ViewerUIMetrics.font(.caption))
+      .fixedSize(horizontal: false, vertical: true)
+      .viewerPadding(12)
+      .viewerFrame(width: 320, alignment: .leading)
+    }
+  }
+
+  private var hasActiveFilter: Bool {
+    if store.presentationMode == .folderComparison {
+      return store.folderComparison.first.photoMarkFilter.isActive || store.folderComparison.second.photoMarkFilter.isActive
+    }
+    return store.photoMarkFilter.isActive
   }
 
   private var targetPicker: some View {
@@ -83,73 +135,30 @@ struct PhotoMarkPanel: View {
     }
   }
 
-  private var summary: some View {
-    VStack(alignment: .leading, spacing: 5) {
-      HStack(spacing: 6) {
-        Image(systemName: "tag")
-          .font(ViewerUIMetrics.font(size: 12, weight: .medium))
-          .foregroundStyle(ViewerTheme.accent)
-          .viewerFrame(width: 25, height: 25)
-          .background(ViewerTheme.selection, in: RoundedRectangle(cornerRadius: 7))
-          .accessibilityHidden(true)
-        Text(PhotoMarkL10n.text("panel.title")).fontWeight(.semibold)
-        if !marks.isReady && marks.errorMessage == nil {
-          ProgressView().controlSize(.mini)
-            .accessibilityLabel(PhotoMarkL10n.text("panel.loading"))
-        }
-      }
-      Text(targetDescription)
-        .font(ViewerUIMetrics.font(.caption))
-        .fontWeight(hasBatchSelection ? .semibold : .regular)
-        .foregroundStyle(hasBatchSelection ? ViewerTheme.accent : Color.secondary)
-        .lineLimit(store.presentationMode == .folderComparison
-          && store.folderComparison.photoMarkTarget == .both ? 2 : 1)
-        .truncationMode(.middle)
-        .help(targetDescription)
-        .accessibilityIdentifier("photoMark.targetSummary")
-      Text(store.presentationMode == .viewer && store.imagesPerPage > 1
-        ? ViewerNavigationHintText.markingPanelHint(shortcuts: shortcuts)
-        : PhotoMarkL10n.text(store.presentationMode == .overview ? "panel.gridHint" : "panel.hint"))
-        .font(ViewerUIMetrics.font(.caption2))
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-      Button {
-        store.presentPhotoMarkEditor()
-      } label: {
-        Label(PhotoMarkL10n.text("labels.edit"), systemImage: "pencil")
-      }
-      .controlSize(.small)
-      .help(PhotoMarkL10n.text("labels.editHelp"))
-      .disabled(!store.canEditPhotoMarkLabels)
-      Button(BatchActionsL10n.text("report.menu")) { store.showsPhotoMarkTrackingReport = true }
-        .controlSize(.small)
-        .disabled(!store.canEditPhotoMarkLabels)
-    }
-    .font(ViewerUIMetrics.font(size: 12))
-  }
-
-  private var keyboard: some View {
-    LazyVGrid(columns: columns, spacing: 6) {
+  private func keyboard(columns: Int) -> some View {
+    LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 44), spacing: 5), count: columns), spacing: 4) {
       ForEach(PhotoMarkSlot.allCases, id: \.self) { slot in
         let state = store.photoMarkSelectionState(for: slot)
         let selected = state != .none
         let color = marks.color(for: slot)
         Button { store.togglePhotoMark(slot) } label: {
-          HStack(spacing: 6) {
-            PhotoMarkKeycap(key: slot.keyLabel, isSelected: selected, color: color)
+          HStack(spacing: 5) {
+            PhotoMarkKeycap(key: slot.keyLabel, isSelected: selected, color: color, width: 18, height: 18)
             Text(displayName(for: slot, marks: marks))
               .font(ViewerUIMetrics.font(size: 11, weight: selected ? .semibold : .regular))
               .lineLimit(1)
+              .minimumScaleFactor(0.75)
               .truncationMode(.tail)
               .viewerFrame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: state == .mixed ? "minus" : "checkmark")
-              .font(ViewerUIMetrics.font(size: 9, weight: .bold))
-              .foregroundStyle(color.tint)
-              .viewerFrame(width: 10)
-              .opacity(selected ? 1 : 0)
+            if selected {
+              Image(systemName: state == .mixed ? "minus" : "checkmark")
+                .font(ViewerUIMetrics.font(size: 9, weight: .bold))
+                .foregroundStyle(color.tint)
+                .viewerFrame(width: 10)
+            }
           }
-          .viewerPadding(.horizontal, 7)
-          .viewerFrame(height: 31)
+          .viewerPadding(.horizontal, 5)
+          .viewerFrame(height: 24)
           .foregroundStyle(Color.primary)
           .background {
             RoundedRectangle(cornerRadius: 6).fill(ViewerTheme.controlFill)
@@ -181,7 +190,7 @@ struct PhotoMarkPanel: View {
       let comparison = store.folderComparison
       return comparison.photoMarkTarget.sides.map { side in
         "\(side.title(in: comparison.arrangement)) · \(comparison.pane(side).currentAsset?.filename ?? PhotoMarkL10n.text("panel.noPhoto"))"
-      }.joined(separator: "\n")
+      }.joined(separator: "  ·  ")
     }
     if hasBatchSelection {
       return PhotoMarkL10n.format("panel.selectionFormat", store.photoMarkAssets.count)

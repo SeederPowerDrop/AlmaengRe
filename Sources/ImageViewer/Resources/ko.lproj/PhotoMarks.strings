@@ -154,3 +154,5 @@
 "filter.scopeTitle" = "분류 결과 보는 중";
 "filter.includeAnySummaryFormat" = "하나라도 포함 · %@";
 "filter.includeAllSummaryFormat" = "모두 포함 · %@";
+"panel.options" = "분류 옵션";
+"panel.controls" = "분류 조작 방법";

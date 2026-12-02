@@ -44,3 +44,6 @@
 "csv.size" = "Dung lượng";
 "export.currentTitle" = "CSV kết quả hiện tại…";
 "export.currentHelp" = "Xuất các tệp đã phân loại khớp thư mục và bộ lọc hiện tại theo thứ tự đang hiển thị.";
+"delete.one" = "Xóa thông báo";
+"delete.all" = "Xóa mọi thông báo";
+"delete.explanation" = "Xóa các thông báo trong báo cáo. Tệp, phân loại và lịch sử phân loại dùng cho CSV vẫn được lưu.";

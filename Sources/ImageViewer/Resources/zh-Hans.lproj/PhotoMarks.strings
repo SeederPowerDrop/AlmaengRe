@@ -154,3 +154,5 @@
 "filter.scopeTitle" = "正在查看分类结果";
 "filter.includeAnySummaryFormat" = "包含任意一项 · %@";
 "filter.includeAllSummaryFormat" = "包含所有项 · %@";
+"panel.options" = "分类选项";
+"panel.controls" = "分类操作";

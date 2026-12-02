@@ -13,6 +13,7 @@ final class PhotoMarkStore: ObservableObject {
   @Published private(set) var revision = 0
   @Published private(set) var trackingReports: [PhotoMarkTrackingReport] = []
   @Published private(set) var isRefreshingTracking = false
+  @Published private(set) var isDeletingTrackingReports = false
 
   var storageURL: URL { persistence.databaseURL }
   var unavailableCount: Int { unavailableAssetIDs.count }
@@ -55,7 +56,7 @@ final class PhotoMarkStore: ObservableObject {
   /// mark edits stay responsive; a superseded snapshot is read again before use.
   func refreshTracking() async {
     await waitUntilReady()
-    guard !Task.isCancelled, isReady, !isRefreshingTracking else { return }
+    guard !Task.isCancelled, isReady, !isRefreshingTracking, !isDeletingTrackingReports else { return }
     isRefreshingTracking = true
     defer { isRefreshingTracking = false }
     while isReady, !Task.isCancelled {
@@ -76,6 +77,18 @@ final class PhotoMarkStore: ObservableObject {
         recordFailure(error)
         return
       }
+    }
+  }
+
+  func deleteTrackingReports(_ ids: Set<UUID>) async {
+    guard isReady, !ids.isEmpty, !isRefreshingTracking, !isDeletingTrackingReports else { return }
+    isDeletingTrackingReports = true
+    defer { isDeletingTrackingReports = false }
+    do {
+      try await persistence.deleteTrackingReports(ids)
+      trackingReports.removeAll { ids.contains($0.id) }
+    } catch {
+      recordFailure(error as? PhotoMarkPersistenceError ?? PhotoMarkPersistenceError(message: error.localizedDescription))
     }
   }
 

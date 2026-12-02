@@ -44,3 +44,6 @@
 "csv.size" = "Taille";
 "export.currentTitle" = "CSV des résultats actuels…";
 "export.currentHelp" = "Exporte les fichiers classés correspondant au dossier et aux filtres actuels dans l’ordre affiché.";
+"delete.one" = "Supprimer l’alerte";
+"delete.all" = "Effacer toutes les alertes";
+"delete.explanation" = "Les alertes du rapport seront supprimées. Les fichiers, les classifications et leur historique CSV sont conservés.";

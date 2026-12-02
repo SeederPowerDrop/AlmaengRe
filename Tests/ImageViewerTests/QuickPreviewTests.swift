@@ -6,7 +6,7 @@ import Testing
 @Suite("Space 별도 미리보기", .serialized)
 @MainActor
 struct QuickPreviewTests {
-  @Test("단일·다중·몽땅보기에서 원래 선택·배치·확대 상태를 보존한다", arguments: [1, 4, 0])
+  @Test("단일·다중보기의 상태와 몽땅보기의 복수 선택을 보존한다", arguments: [1, 4, 0])
   func independentNavigation(count: Int) async throws {
     let fixture = try Fixture()
     defer { fixture.clean() }
@@ -27,16 +27,43 @@ struct QuickPreviewTests {
     #expect(!store.canPerformFileOperation(.trash) && !store.canExportBatchImages())
     #expect(controller.handleKey(try key(124)))
     #expect(controller.session.index == index + 1)
+    if mode == .overview {
+      #expect(store.currentAsset?.id == controller.session.asset?.id)
+      #expect(store.selectedURLs == selected)
+    }
     #expect(controller.handleKey(try key(126)))
     #expect(controller.session.index == max(0, index + 1 - controller.session.columns))
-    #expect(store.selectedURLs == selected && store.currentIndex == index && store.pageStartIndex == start)
-    #expect(store.presentationMode == mode && store.zoom == zoom && store.libraryRevision == revision)
+    #expect(store.selectedURLs == selected)
+    if mode == .overview { #expect(store.currentIndex == controller.session.index) }
+    else { #expect(store.currentIndex == index && store.pageStartIndex == start && store.zoom == zoom) }
+    #expect(store.presentationMode == mode && store.libraryRevision == revision)
     #expect(store.imagesPerPage == max(1, count))
     #expect(controller.handleKey(try key(49)))
     #expect(store.quickPreviewController === controller)
     #expect(controller.handleKey(try key(49, type: .keyUp)))
     #expect(store.quickPreviewController == nil && controller.window?.contentView == nil)
     #expect(store.allowsVideoPlayback)
+  }
+
+  @Test("몽땅보기의 한 장 선택은 화살표와 미리보기 버튼을 따라가며 닫을 때 스크롤을 요청한다")
+  func overviewFocusFollowsPreview() async throws {
+    let fixture = try Fixture()
+    defer { fixture.clean() }
+    let store = try await fixture.open()
+    store.presentationMode = .overview
+    store.overviewColumnCount = 3
+    store.select(index: 0)
+    let revision = store.overviewPreviewRevealRevision
+    store.openQuickPreview(presentWindow: false)
+    let preview = try #require(store.quickPreviewController)
+    defer { preview.requestClose() }
+    #expect(preview.handleKey(try key(125)))
+    #expect(store.currentIndex == 3 && store.selectedURLs == [store.assets[3].url])
+    preview.session.step(1)
+    #expect(store.currentIndex == 4 && store.selectedURLs == [store.assets[4].url])
+    #expect(store.overviewPreviewRevealRevision == revision)
+    #expect(preview.handleKey(try key(53)))
+    #expect(store.currentIndex == 4 && store.overviewPreviewRevealRevision == revision + 1)
   }
 
   @Test("행 이동·RTL·경계·반복 이동은 현재 목록 순서를 따른다")

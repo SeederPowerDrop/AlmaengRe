@@ -105,7 +105,10 @@ final class AppStore: ObservableObject {
           if oldValue.searchFilters != libraryQuery.searchFilters { saved.query.searchFilters = libraryQuery.searchFilters }
         }
       }
-      applyLibraryQuery()
+      // A discrete media-menu choice has no typing burst to coalesce.
+      var previousWithNewMediaKind = oldValue
+      previousWithNewMediaKind.mediaKind = libraryQuery.mediaKind
+      applyLibraryQuery(debouncesChanges: previousWithNewMediaKind != libraryQuery)
     }
   }
   @Published private(set) var isFiltering = false
@@ -155,6 +158,7 @@ final class AppStore: ObservableObject {
   /// user's viewport or recreate measurements for the same ordered photo IDs.
   @Published private(set) var assetOrderRevision = UUID()
   @Published private(set) var overviewSortRevealRevision: UInt64 = 0
+  @Published private(set) var overviewPreviewRevealRevision: UInt64 = 0
   @Published private(set) var currentFolderURL: URL?
   @Published var showsFolderTree: Bool {
     didSet { preferences.set(showsFolderTree, forKey: Self.folderTreeDefaultsKey) }
@@ -1864,8 +1868,21 @@ final class AppStore: ObservableObject {
     if presentWindow { controller.present() }
   }
 
-  func quickPreviewDidClose(_ controller: QuickPreviewController) {
+  func followOverviewQuickPreview(_ controller: QuickPreviewController, index: Int, revision: UUID) {
+    guard quickPreviewController === controller, presentationMode == .overview,
+      canOpenQuickPreview, assetOrderRevision == revision, assets.indices.contains(index),
+      index != currentIndex, assets[index].id == controller.session.assets[index].id else { return }
+    // Keep an explicit batch selection while the focused thumbnail moves.
+    if selectedURLs.count == 1 { select(index: index) }
+    else { focus(index: index) }
+  }
+
+  func quickPreviewDidClose(_ controller: QuickPreviewController, overviewRevision: UUID?) {
     guard quickPreviewController === controller else { return }
+    if presentationMode == .overview, canOpenQuickPreview, overviewRevision == assetOrderRevision {
+      pendingOverviewScrollRestore = nil
+      overviewPreviewRevealRevision &+= 1
+    }
     quickPreviewController = nil
     let count = visibleAssets.count
     let raw = count == 1 && currentAsset.map {
@@ -2507,7 +2524,7 @@ final class AppStore: ObservableObject {
     presentationMode = mode
   }
 
-  private func applyLibraryQuery() {
+  private func applyLibraryQuery(debouncesChanges: Bool = true) {
     cancelQuery()
     // Shared classification and preference changes can arrive while A/B is
     // visible. Keep the latest options and apply them once the library returns.
@@ -2526,7 +2543,8 @@ final class AppStore: ObservableObject {
       guard let self else { return }
       do {
         // Collapse a burst of keystrokes without starting metadata scans for each letter.
-        try await Task.sleep(for: .milliseconds(100))
+        if debouncesChanges { try await Task.sleep(for: .milliseconds(100)) }
+        try Task.checkCancellation()
         let result = try await queryAssets(source, options: options, retryUnavailable: false)
         guard !Task.isCancelled, queryGeneration == generation else { return }
         let commitStarted = QueryPerformanceTrace.start()

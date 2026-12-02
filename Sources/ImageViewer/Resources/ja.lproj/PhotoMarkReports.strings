@@ -44,3 +44,6 @@
 "csv.size" = "サイズ";
 "export.currentTitle" = "現在の結果をCSV出力…";
 "export.currentHelp" = "現在のフォルダとフィルタに一致する分類済みファイルを表示順で書き出します。";
+"delete.one" = "通知を削除";
+"delete.all" = "通知をすべて消去";
+"delete.explanation" = "レポートの通知履歴を削除します。ファイル、分類、CSV用の分類履歴は保持されます。";

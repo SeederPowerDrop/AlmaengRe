@@ -61,8 +61,40 @@ struct PhotoMarkFilterLayoutTests {
           language: language, isDark: isDark)
       }
     }
+    let reportFixture = FileManager.default.temporaryDirectory
+      .appendingPathComponent("PhotoMarkReportLayout-\(UUID())", isDirectory: true)
+    try FileManager.default.createDirectory(at: reportFixture, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: reportFixture) }
+    let missingPhoto = reportFixture.appendingPathComponent("01-trip.jpg")
+    try Data("fixture".utf8).write(to: missingPhoto)
+    let identity = try #require(PhotoMarkFileIdentity.read(missingPhoto))
+    store.photoMarks.toggle(.s, for: ImageAsset(url: missingPhoto, byteCount: 7,
+      modificationDate: nil, photoMarkIdentity: identity.key))
+    try #require(await store.photoMarks.flushAsync())
+    try FileManager.default.removeItem(at: missingPhoto)
+    await store.photoMarks.refreshTracking()
+    try #require(store.photoMarks.trackingReports.count == 1)
     try await capture(PhotoMarkTrackingReportSheet(marks: store.photoMarks), width: 700,
       maximumHeight: 780, name: "csv-report", language: language, isDark: isDark)
+  }
+
+  @Test("분류 패널은 좁은 작업공간에서 세 줄, 넓은 작업공간에서 두 줄 높이 안에 배치된다",
+    arguments: [false, true])
+  func compactMarkingPanelFits(isDark: Bool) async throws {
+    _ = NSApplication.shared
+    let suite = "PhotoMarkCompactPanel.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = AppStore(defaults: defaults, monitorsSystemResources: false, thumbnailDiskCache: nil)
+    await store.photoMarks.waitUntilReady()
+    store.presentationMode = .overview
+    let language = L10n.languageIdentifier
+    let panel = PhotoMarkPanel(store: store, marks: store.photoMarks, shortcuts: ShortcutStore(defaults: defaults))
+    try await capture(panel, width: 420, maximumHeight: 125, name: "compact-panel-420", language: language, isDark: isDark)
+    try await capture(panel, width: 700, maximumHeight: 100, name: "compact-panel-700", language: language, isDark: isDark)
+    // Include the comparison target selector at the width left by the folder sidebar.
+    store.presentationMode = .folderComparison
+    try await capture(panel, width: 420, maximumHeight: 155, name: "compact-comparison-420", language: language, isDark: isDark)
   }
 
   private func capture<Content: View>(_ content: Content, width: CGFloat, maximumHeight: CGFloat,

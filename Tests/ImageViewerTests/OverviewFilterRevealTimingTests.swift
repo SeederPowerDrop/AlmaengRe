@@ -195,6 +195,13 @@ final class OverviewFilterRevealTimingTests: XCTestCase {
   }
 }
 
+// Keep the specified test viewport even on a smaller physical display.
+private final class FilterRevealTestWindow: NSWindow {
+  override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+    frameRect
+  }
+}
+
 private final class FilterRevealFlippedDocument: NSView {
   override var isFlipped: Bool { true }
 }
@@ -374,7 +381,7 @@ private final class FilterRevealTimingRun {
       : AnyView(overview.frame(width: 953))
     let host = NSHostingView(rootView: root.environment(\.displayScale, 2)
       .environment(\.layoutDirection, metadataScenario ? .leftToRight : .rightToLeft))
-    let window = NSWindow(contentRect: NSRect(x: 20, y: 80, width: hostWidth,
+    let window = FilterRevealTestWindow(contentRect: NSRect(x: 20, y: 80, width: hostWidth,
       height: deepResizeScenario ? 930 : 570),
       styleMask: [.titled, .resizable], backing: .buffered, defer: false)
     self.window = window

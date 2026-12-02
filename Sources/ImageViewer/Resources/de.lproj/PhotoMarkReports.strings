@@ -44,3 +44,6 @@
 "csv.size" = "Größe";
 "export.currentTitle" = "Aktuelle Ergebnisse als CSV…";
 "export.currentHelp" = "Exportiert klassifizierte Dateien des aktuellen Ordners und der Filter in der angezeigten Sortierreihenfolge.";
+"delete.one" = "Meldung löschen";
+"delete.all" = "Alle Meldungen löschen";
+"delete.explanation" = "Die Meldungen im Bericht werden gelöscht. Dateien, Markierungen und der Markierungsverlauf für CSV bleiben erhalten.";

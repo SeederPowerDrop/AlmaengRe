@@ -154,3 +154,5 @@
 "filter.scopeTitle" = "Klassifizierte Ergebnisse anzeigen";
 "filter.includeAnySummaryFormat" = "Mindestens eine einschließen · %@";
 "filter.includeAllSummaryFormat" = "Alle einschließen · %@";
+"panel.options" = "Markierungsoptionen";
+"panel.controls" = "Bedienung der Markierungen";

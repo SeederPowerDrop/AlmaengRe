@@ -154,3 +154,5 @@
 "filter.scopeTitle" = "分類結果を表示中";
 "filter.includeAnySummaryFormat" = "いずれかを含む · %@";
 "filter.includeAllSummaryFormat" = "すべてを含む · %@";
+"panel.options" = "分類オプション";
+"panel.controls" = "分類操作";

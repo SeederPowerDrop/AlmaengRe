@@ -154,3 +154,5 @@
 "filter.scopeTitle" = "Просмотр по категориям";
 "filter.includeAnySummaryFormat" = "Включить любую · %@";
 "filter.includeAllSummaryFormat" = "Включить все · %@";
+"panel.options" = "Настройки категорий";
+"panel.controls" = "Управление категориями";

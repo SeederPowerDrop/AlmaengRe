@@ -154,3 +154,5 @@
 "filter.scopeTitle" = "Đang xem mục đã phân loại";
 "filter.includeAnySummaryFormat" = "Bao gồm bất kỳ · %@";
 "filter.includeAllSummaryFormat" = "Bao gồm tất cả · %@";
+"panel.options" = "Tùy chọn phân loại";
+"panel.controls" = "Cách phân loại";

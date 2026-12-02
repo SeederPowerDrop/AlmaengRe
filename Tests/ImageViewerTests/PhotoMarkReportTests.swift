@@ -108,6 +108,41 @@ struct PhotoMarkReportTests {
     #expect(reopened.unavailableCount == 1)
   }
 
+  @Test("알림 한 건과 나머지 전체를 지워도 분류 이력은 유지되고 새로고침과 재실행에 되살아나지 않는다")
+  func deletingAlertsPreservesClassifications() async throws {
+    let fixture = try Fixture()
+    defer { fixture.remove() }
+    let store = try await fixture.store()
+    let secondURL = fixture.root.appendingPathComponent("second.jpg")
+    try Data("second".utf8).write(to: secondURL)
+    let first = try fixture.asset(fixture.photo)
+    let second = try fixture.asset(secondURL)
+    store.toggle(.one, for: first)
+    store.toggle(.w, for: first)
+    store.toggle(.q, for: second)
+    try #require(await store.flushAsync())
+    try FileManager.default.removeItem(at: fixture.photo)
+    try FileManager.default.removeItem(at: secondURL)
+    await store.refreshTracking()
+    let alerts = store.trackingReports
+    try #require(alerts.count == 2)
+    let records = try await store.classificationRecords()
+    try #require(records.count == 2 && records.contains { $0.previous.count == 1 })
+
+    await store.deleteTrackingReports([alerts[0].id])
+    #expect(store.trackingReports == [alerts[1]])
+    await store.refreshTracking()
+    #expect(store.trackingReports == [alerts[1]])
+    await store.deleteTrackingReports(Set(store.trackingReports.map(\.id)))
+
+    let reopened = try await fixture.store()
+    #expect(reopened.trackingReports.isEmpty)
+    #expect(reopened.unavailableCount == 2)
+    #expect(try await reopened.classificationRecords() == records)
+    let csv = fixture.root.appendingPathComponent("preserved.csv")
+    #expect(try await reopened.exportClassifications(to: csv) == 2)
+  }
+
   @Test("북마크가 일시적으로 접근 불가능해도 정확한 파일을 다시 열면 복구 이력을 보관한다")
   func rediscoveredIdentityRecoversWithoutDuplicateHistory() async throws {
     let fixture = try Fixture()

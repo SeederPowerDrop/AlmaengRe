@@ -500,14 +500,19 @@ actor ThumbnailPipeline {
       throw ThumbnailPipelineError.generationFailed(url)
     }
     let pixelSize = Self.pixelBucket(min(1_024, maxPixelSize))
+    let key = ThumbnailCacheKey(asset: asset, pixelSize: pixelSize, isBrowsingPreview: true)
+    if let cached = cache.browsingImage(for: key) { return cached }
+    // Both video surfaces decode the same bounded first frame. Join the exact
+    // request so overlapping callers share one decoder and one resident bitmap.
+    if asset.isVideo {
+      return try await thumbnail(for: asset, maxPixelSize: pixelSize, priority: .interactivePreview)
+    }
     let fallbackPixelSize = preciseRAWFallbackPixelSize.flatMap { requested -> Int? in
       guard ImageFormatRegistry.cameraRAWExtensions.contains(asset.fileExtension) else { return nil }
       return Self.pixelBucket(min(1_024, max(pixelSize, requested)))
     }
     // An embedded camera preview may be smaller than the requested bound. Keep
     // that result distinct from exact-quality thumbnails used by the overview.
-    let key = ThumbnailCacheKey(asset: asset, pixelSize: pixelSize, isBrowsingPreview: true)
-    if let cached = cache.browsingImage(for: key) { return cached }
     let generation = cacheGeneration
     let generated = try await governor.value(
       for: ImageResourceWorkKey(namespace: browsingNamespace,
@@ -517,10 +522,6 @@ actor ThumbnailPipeline {
       if let cached = await self.cachedThumbnail(for: key, generation: generation) { return cached }
       if let cached = await self.restoreFromDisk(for: key, generation: generation,
         allowsSmaller: true) { return cached }
-      if asset.isVideo {
-        let frame = try await VideoMediaReader.posterFrame(for: url, maxPixelSize: pixelSize)
-        return try await self.remember(frame.image, for: key, generation: generation)
-      }
       if let image = try ThumbnailBitmapDecoder.browsingThumbnail(
         sourceURL: url, maxPixelSize: pixelSize)
       {
@@ -600,7 +601,8 @@ actor ThumbnailPipeline {
       if asset.isVideo {
         let frame = try await VideoMediaReader.posterFrame(for: url, maxPixelSize: pixelSize)
         return try await self.remember(frame.image, for: key, generation: generation,
-          retainsInMemory: retainsInMemory, isSpeculative: priority <= .prefetch)
+          retainsInMemory: retainsInMemory, isSpeculative: priority <= .prefetch,
+          storesCompactPreview: false)
       }
       if let image = try ThumbnailBitmapDecoder.directThumbnail(
         sourceURL: url, maxPixelSize: pixelSize)
@@ -644,7 +646,7 @@ actor ThumbnailPipeline {
   }
 
   private func remember(_ image: CGImage, for key: ThumbnailCacheKey, generation: UInt64,
-    retainsInMemory: Bool = true, isSpeculative: Bool = false)
+    retainsInMemory: Bool = true, isSpeculative: Bool = false, storesCompactPreview: Bool = true)
     async throws -> GeneratedThumbnail
   {
     try Task.checkCancellation()
@@ -656,7 +658,7 @@ actor ThumbnailPipeline {
       await diskCache?.store(image, for: key, generation: diskGeneration)
       // Keep a compact copy in its own tier as well. Otherwise a long tour could
       // evict an old detailed entry before that photo ever received a small preview.
-      if cacheGeneration == generation, diskCache != nil, !key.isBrowsingPreview,
+      if storesCompactPreview, cacheGeneration == generation, diskCache != nil, !key.isBrowsingPreview,
         let compact = ThumbnailBitmapDecoder.rasterized(image, maxPixelSize: 256)?.image {
         let compactKey = ThumbnailCacheKey(asset: ImageAsset(url: key.fileURL,
           byteCount: key.byteCount, modificationDate: key.modificationDate),

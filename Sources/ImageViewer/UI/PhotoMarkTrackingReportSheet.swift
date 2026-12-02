@@ -6,6 +6,8 @@ struct PhotoMarkTrackingReportSheet: View {
   @ObservedObject var marks: PhotoMarkStore
   @Environment(\.dismiss) private var dismiss
   @State private var isExporting = false
+  @State private var pendingClear: Set<UUID> = []
+  @State private var confirmsClear = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
@@ -17,7 +19,7 @@ struct PhotoMarkTrackingReportSheet: View {
         Button(PhotoMarkReportL10n.text("refresh")) {
           Task { await marks.refreshTracking() }
         }
-        .disabled(!marks.isReady || marks.isRefreshingTracking)
+        .disabled(!marks.isReady || marks.isRefreshingTracking || marks.isDeletingTrackingReports)
       }
       Text(PhotoMarkReportL10n.text("explanation"))
         .font(ViewerUIMetrics.font(.callout)).foregroundStyle(.secondary)
@@ -29,6 +31,16 @@ struct PhotoMarkTrackingReportSheet: View {
         Spacer()
         Text(PhotoMarkReportL10n.format("historyFormat", marks.trackingReports.count))
           .font(ViewerUIMetrics.font(.caption)).foregroundStyle(.secondary)
+        if !marks.trackingReports.isEmpty {
+          Button(PhotoMarkReportL10n.text("delete.all")) {
+            pendingClear = Set(marks.trackingReports.map(\.id))
+            confirmsClear = true
+          }
+          .controlSize(.small)
+          .fixedSize()
+          .disabled(!canDeleteReports)
+          .accessibilityIdentifier("classification.report.clear")
+        }
       }
       if let error = marks.errorMessage {
         Text(error).font(ViewerUIMetrics.font(.caption)).foregroundStyle(.red).textSelection(.enabled)
@@ -64,6 +76,19 @@ struct PhotoMarkTrackingReportSheet: View {
     .viewerPadding(20)
     .viewerFrame(minWidth: 650, idealWidth: 780, maxWidth: 960, minHeight: 580, idealHeight: 740)
     .task { await marks.refreshTracking() }
+    .alert(PhotoMarkReportL10n.text("delete.all"), isPresented: $confirmsClear) {
+      Button(PhotoMarkReportL10n.text("delete.all"), role: .destructive) {
+        let ids = pendingClear
+        Task { await marks.deleteTrackingReports(ids) }
+      }
+      Button(L10n.text("취소"), role: .cancel) {}
+    } message: {
+      Text(PhotoMarkReportL10n.text("delete.explanation"))
+    }
+  }
+
+  private var canDeleteReports: Bool {
+    marks.isReady && !marks.isRefreshingTracking && !marks.isDeletingTrackingReports && !isExporting
   }
 
   private var exportControls: some View {
@@ -100,6 +125,21 @@ struct PhotoMarkTrackingReportSheet: View {
         Spacer(minLength: 0)
         Text(report.observedAt, format: .dateTime.year().month().day().hour().minute())
           .font(ViewerUIMetrics.font(.caption2)).foregroundStyle(.secondary)
+          .fixedSize()
+        Button {
+          Task { await marks.deleteTrackingReports([report.id]) }
+        } label: {
+          Image(systemName: "xmark")
+            .font(ViewerUIMetrics.font(.caption2).weight(.semibold))
+            .viewerFrame(width: 24, height: 24)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .disabled(!canDeleteReports)
+        .help(PhotoMarkReportL10n.text("delete.one"))
+        .accessibilityLabel(PhotoMarkReportL10n.text("delete.one"))
+        .accessibilityIdentifier("classification.report.delete")
       }
       Text(report.classificationDescription).font(ViewerUIMetrics.font(.caption)).foregroundStyle(.secondary)
       if let previous = report.previousURL,

@@ -1,8 +1,8 @@
 import Combine
 import Foundation
 
-/// A copy-on-write snapshot of the visible collection. Preview navigation never
-/// rewrites the gallery's selection, layout, filters, page or saved workspace.
+/// A copy-on-write snapshot of the visible collection. The controller can
+/// follow this navigation in the overview without replacing the collection.
 @MainActor
 final class QuickPreviewSession: ObservableObject {
   let assets: [ImageAsset]

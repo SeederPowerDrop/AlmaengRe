@@ -13,6 +13,7 @@ private final class QuickPreviewPanel: NSPanel {
 final class QuickPreviewController: NSWindowController, NSWindowDelegate {
   let session: QuickPreviewSession
   private weak var store: AppStore?
+  private let overviewRevision: UUID?
   private weak var returnWindow: NSWindow?
   private var eventMonitor: Any?
   private var subscriptions: Set<AnyCancellable> = []
@@ -22,6 +23,7 @@ final class QuickPreviewController: NSWindowController, NSWindowDelegate {
   init(session: QuickPreviewSession, store: AppStore) {
     self.session = session
     self.store = store
+    overviewRevision = store.presentationMode == .overview ? store.assetOrderRevision : nil
     let window = QuickPreviewPanel(contentRect: NSRect(x: 0, y: 0, width: 960, height: 700),
       styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
@@ -35,7 +37,10 @@ final class QuickPreviewController: NSWindowController, NSWindowDelegate {
     super.init(window: window)
     window.delegate = self
     window.contentView = NSHostingView(rootView: QuickPreviewContent(store: store, session: session))
-    session.$index.sink { [weak self] _ in
+    session.$index.dropFirst().sink { [weak self] index in
+      if let self, let revision = self.overviewRevision {
+        self.store?.followOverviewQuickPreview(self, index: index, revision: revision)
+      }
       DispatchQueue.main.async { [weak self] in self?.updateTitle() }
     }.store(in: &subscriptions)
     let revision = store.assetOrderRevision
@@ -121,7 +126,7 @@ final class QuickPreviewController: NSWindowController, NSWindowDelegate {
     subscriptions.removeAll()
     spaceTap.reset()
     window?.contentView = nil
-    store?.quickPreviewDidClose(self)
+    store?.quickPreviewDidClose(self, overviewRevision: restoreFocus ? overviewRevision : nil)
     if restoreFocus, ownsKeyboardFocus, NSApp.isActive, returnWindow?.isVisible == true {
       returnWindow?.makeKeyAndOrderFront(nil)
     }

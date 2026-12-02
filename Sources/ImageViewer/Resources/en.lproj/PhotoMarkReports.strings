@@ -44,3 +44,6 @@
 "csv.size" = "Size";
 "export.currentTitle" = "Current results CSV…";
 "export.currentHelp" = "Export classified files matching the current folder and filters in the displayed sort order.";
+"delete.one" = "Delete alert";
+"delete.all" = "Clear all alerts";
+"delete.explanation" = "Delete the alerts in this report. Your files, classifications, and CSV classification history are kept.";

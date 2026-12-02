@@ -420,6 +420,21 @@ final class PhotoMarkPersistence: @unchecked Sendable {
     }
   }
 
+  func deleteTrackingReports(_ ids: Set<UUID>) async throws {
+    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+      write(completion: { continuation.resume(with: $0) }) { [self] in
+        try transaction {
+          for id in ids {
+            try statement("DELETE FROM tracking_reports WHERE id = ?") { statement in
+              try bind(id.uuidString, to: statement, at: 1)
+              try finish(statement)
+            }
+          }
+        }
+      }
+    }
+  }
+
   private func write<Value: Sendable>(completion: @escaping @Sendable (Result<Value, PhotoMarkPersistenceError>) -> Void,
     operation: @escaping @Sendable () throws -> Value) {
     queue.async { [self] in

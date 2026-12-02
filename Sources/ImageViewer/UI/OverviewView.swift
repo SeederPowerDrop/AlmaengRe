@@ -38,7 +38,7 @@ struct OverviewView: View {
 
   private var focusScrollRequest: OverviewFocusScrollRequest {
     OverviewFocusScrollRequest(collectionRevision: store.assetOrderRevision, assetID: store.currentAsset?.id,
-      sortRevision: store.overviewSortRevealRevision)
+      sortRevision: store.overviewSortRevealRevision, previewRevision: store.overviewPreviewRevealRevision)
   }
 
   private func columns(for size: CGFloat) -> [GridItem] {
@@ -59,7 +59,8 @@ struct OverviewView: View {
           pointSize: size, paneWidth: geometry.size.width, isRightToLeft: layoutDirection == .rightToLeft)
         let scrollRequest = focusScrollRequest
         let scrollTaskID = OverviewFocusScrollTaskID(request: scrollRequest,
-          measuredCollectionRevision: measuredCollectionRevision)
+          measuredCollectionRevision: measuredCollectionRevision,
+          isPreviewOpen: store.quickPreviewController != nil)
         ScrollViewReader { proxy in
           ScrollView {
             LazyVGrid(columns: columns(for: size), spacing: 16) {
@@ -220,11 +221,12 @@ struct OverviewView: View {
             await Task.yield()
             traceReveal("task_ready", requested: scrollRequest,
               extra: ["taskCancelled": Task.isCancelled])
-            guard !Task.isCancelled, focusScrollRequest == scrollRequest,
+            guard !Task.isCancelled, store.quickPreviewController == nil, focusScrollRequest == scrollRequest,
               measuredCollectionRevision == scrollRequest.collectionRevision,
               appliedScrollRequest != scrollRequest, let target = scrollRequest.assetID else { return }
             let sameCollection = appliedScrollRequest?.collectionRevision == scrollRequest.collectionRevision
               && appliedScrollRequest?.sortRevision == scrollRequest.sortRevision
+              && appliedScrollRequest?.previewRevision == scrollRequest.previewRevision
             let visibleCount = cellFrames.visibleRevision == scrollRequest.collectionRevision
               ? cellFrames.visibleIndices.count : 0
             let nearby = appliedScrollIndex.map {
@@ -529,11 +531,13 @@ struct OverviewFocusScrollRequest: Equatable {
   let collectionRevision: UUID
   let assetID: URL?
   var sortRevision: UInt64 = 0
+  var previewRevision: UInt64 = 0
 }
 
 private struct OverviewFocusScrollTaskID: Equatable {
   let request: OverviewFocusScrollRequest
   let measuredCollectionRevision: UUID?
+  let isPreviewOpen: Bool
 }
 
 private struct OverviewCellMeasurementIdentity: Hashable {

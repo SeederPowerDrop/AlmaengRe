@@ -44,3 +44,6 @@
 "csv.size" = "大小";
 "export.currentTitle" = "当前结果CSV…";
 "export.currentHelp" = "按当前显示顺序导出符合当前文件夹和筛选条件的已分类文件。";
+"delete.one" = "删除提醒";
+"delete.all" = "清除所有提醒";
+"delete.explanation" = "删除报告中的提醒记录。文件、分类和用于 CSV 的分类历史会保留。";
