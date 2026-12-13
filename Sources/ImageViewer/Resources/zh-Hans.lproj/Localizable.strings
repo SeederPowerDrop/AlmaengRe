@@ -886,7 +886,7 @@
 "cache.profile.help" = "内存按需分配。这不是应用总内存上限；应用不活跃或内存紧张时会自动缩减缓存。原始质量和磁盘缓存容量保持不变。";
 "startup.restoreWorkspace" = "启动时重新打开上次的文件夹";
 "update.complete" = "已更新至 AlmaengRe %@";
-"update.summary.1.5.5" = "现在可以在文件夹树中复制或移动文件夹，也可以在 Finder 中显示文件夹。你还可以设置在启动时重新打开上次的文件夹。";
+"update.summary.1.6" = "现在可以在文件夹树中复制或移动文件夹，也可以在 Finder 中显示文件夹。你还可以设置在启动时重新打开上次的文件夹。";
 
 "edited.save.title" = "存储编辑后的图像…";
 

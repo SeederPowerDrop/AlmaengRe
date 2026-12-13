@@ -886,7 +886,7 @@
 "cache.profile.help" = "Memory is allocated as needed. This is not a limit on total app memory; caches shrink when the app is inactive or memory is under pressure. Original quality and disk cache size stay the same.";
 "startup.restoreWorkspace" = "Reopen Previous Folder on Startup";
 "update.complete" = "Updated to AlmaengRe %@";
-"update.summary.1.5.5" = "Copy, move, or reveal folders in Finder from the folder tree, and choose to reopen your previous folder at startup.";
+"update.summary.1.6" = "Copy, move, or reveal folders in Finder from the folder tree, and choose to reopen your previous folder at startup.";
 
 "edited.save.title" = "Save Edited Image…";
 

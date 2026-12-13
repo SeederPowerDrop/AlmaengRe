@@ -2,13 +2,13 @@
 
 많은 사진을 한눈에 펼쳐 보고, 비교하고, 분류하는 macOS용 무료 오픈 소스 이미지 뷰어입니다. 알맹이3에서 느꼈던 즐거움을 이어 받아, SwiftUI·트랙패드·Apple의 색 관리 기능에 맞춰 만들고 있습니다.
 
-## 알맹Re 1.5.5 정식 버전 · 빌드 175
+## 알맹Re 1.6 정식 버전
 
 **macOS 14 이상 · Apple Silicon 및 Intel 공용(Universal 2)**
 
-**[DMG 다운로드](https://github.com/SeederPowerDrop/AlmaengRe/releases/download/v1.5.5/AlmaengRe-1.5.5-macos-universal.dmg)** · [ZIP 다운로드](https://github.com/SeederPowerDrop/AlmaengRe/releases/download/v1.5.5/AlmaengRe-1.5.5-macos-universal.zip) · [SHA-256 체크섬](https://github.com/SeederPowerDrop/AlmaengRe/releases/download/v1.5.5/SHA256SUMS.txt) · [GitHub 릴리스](https://github.com/SeederPowerDrop/AlmaengRe/releases/tag/v1.5.5)
+**[DMG 다운로드](https://github.com/SeederPowerDrop/AlmaengRe/releases/download/v1.6/AlmaengRe-1.6-macos-universal.dmg)** · [ZIP 다운로드](https://github.com/SeederPowerDrop/AlmaengRe/releases/download/v1.6/AlmaengRe-1.6-macos-universal.zip) · [SHA-256 체크섬](https://github.com/SeederPowerDrop/AlmaengRe/releases/download/v1.6/SHA256SUMS.txt) · [GitHub 릴리스](https://github.com/SeederPowerDrop/AlmaengRe/releases/tag/v1.6)
 
-사진 편집에 되돌리기와 다시 실행을 추가했습니다. 저장하지 않은 편집은 사진을 넘기거나 앱을 종료하기 전에 확인합니다. 집중 모드에서 일반 보기로 돌아가기 쉬워졌고, 외장 저장장치의 대량 사진과 RAW 탐색을 개선했습니다. [전체 업데이트 내용과 검증 범위](docs/RELEASE_1_5_5.md)
+사진 편집에 되돌리기와 다시 실행을 추가했습니다. 저장하지 않은 편집은 사진을 넘기거나 앱을 종료하기 전에 확인합니다. 집중 모드에서 일반 보기로 돌아가기 쉬워졌고, 외장 저장장치의 대량 사진과 RAW 탐색을 개선했습니다. [전체 업데이트 내용과 검증 범위](docs/RELEASE_1_6.md)
 
 기존 사용자는 편집한 사진을 저장하고 앱을 종료한 뒤 교체하세요. DMG를 열거나 ZIP 압축을 풀고 **알맹Re.app**을 **응용 프로그램**으로 옮기면 됩니다.
 

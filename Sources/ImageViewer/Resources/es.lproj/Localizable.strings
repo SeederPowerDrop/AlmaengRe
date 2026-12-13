@@ -886,7 +886,7 @@
 "cache.profile.help" = "La memoria se asigna cuando se necesita. No es un límite de memoria total de la app; la caché se reduce cuando la app está inactiva o hay poca memoria. La calidad original y el tamaño de la caché en disco no cambian.";
 "startup.restoreWorkspace" = "Volver a abrir la carpeta anterior al iniciar";
 "update.complete" = "Actualizado a AlmaengRe %@";
-"update.summary.1.5.5" = "Copia, mueve o muestra carpetas en Finder desde el árbol de carpetas. También puedes elegir reabrir la carpeta anterior al iniciar.";
+"update.summary.1.6" = "Copia, mueve o muestra carpetas en Finder desde el árbol de carpetas. También puedes elegir reabrir la carpeta anterior al iniciar.";
 
 "edited.save.title" = "Guardar imagen editada…";
 

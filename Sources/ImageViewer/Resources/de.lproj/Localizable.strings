@@ -886,7 +886,7 @@
 "cache.profile.help" = "Speicher wird nach Bedarf belegt. Dies begrenzt nicht den gesamten App-Speicher; Caches werden bei inaktiver App oder Speicherdruck verkleinert. Originalqualität und Festplatten-Cache bleiben unverändert.";
 "startup.restoreWorkspace" = "Vorherigen Ordner beim Start öffnen";
 "update.complete" = "AlmaengRe wurde auf %@ aktualisiert";
-"update.summary.1.5.5" = "Kopiere oder verschiebe Ordner im Ordnerbaum oder zeige sie im Finder an. Du kannst auch den vorherigen Ordner beim Start wieder öffnen.";
+"update.summary.1.6" = "Kopiere oder verschiebe Ordner im Ordnerbaum oder zeige sie im Finder an. Du kannst auch den vorherigen Ordner beim Start wieder öffnen.";
 
 "edited.save.title" = "Bearbeitetes Bild sichern…";
 

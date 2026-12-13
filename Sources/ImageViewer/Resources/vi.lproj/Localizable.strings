@@ -886,7 +886,7 @@
 "cache.profile.help" = "Bộ nhớ được cấp khi cần. Đây không phải giới hạn tổng bộ nhớ của ứng dụng; bộ nhớ đệm giảm khi ứng dụng không hoạt động hoặc thiếu bộ nhớ. Chất lượng gốc và dung lượng đệm trên đĩa không đổi.";
 "startup.restoreWorkspace" = "Mở lại thư mục trước đó khi khởi động";
 "update.complete" = "Đã cập nhật lên AlmaengRe %@";
-"update.summary.1.5.5" = "Bạn có thể sao chép, di chuyển hoặc hiển thị thư mục trong Finder từ cây thư mục, và chọn mở lại thư mục trước đó khi khởi động.";
+"update.summary.1.6" = "Bạn có thể sao chép, di chuyển hoặc hiển thị thư mục trong Finder từ cây thư mục, và chọn mở lại thư mục trước đó khi khởi động.";
 
 "edited.save.title" = "Lưu ảnh đã chỉnh sửa…";
 
