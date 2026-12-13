@@ -884,3 +884,20 @@
 "cache.profile.detail.raw" = "Reutiliza más imágenes detalladas al recorrer archivos RAW grandes.";
 "cache.profile.budget" = "Límites de caché en condiciones normales: imágenes detalladas %@ · miniaturas %@";
 "cache.profile.help" = "La memoria se asigna cuando se necesita. No es un límite de memoria total de la app; la caché se reduce cuando la app está inactiva o hay poca memoria. La calidad original y el tamaño de la caché en disco no cambian.";
+"startup.restoreWorkspace" = "Volver a abrir la carpeta anterior al iniciar";
+"update.complete" = "Actualizado a AlmaengRe %@";
+"update.summary.1.5.5" = "Copia, mueve o muestra carpetas en Finder desde el árbol de carpetas. También puedes elegir reabrir la carpeta anterior al iniciar.";
+
+"edited.save.title" = "Guardar imagen editada…";
+
+"edited.save.copy" = "Guardar como…";
+
+"edited.save.replace" = "Sobrescribir el original";
+
+"edited.save.copyOnly" = "Puedes guardar la imagen editada en un archivo aparte.";
+
+// Image editing history and unsaved changes
+"edited.undo" = "Deshacer edición";
+"edited.unsaved.title" = "¿Guardar los cambios de esta foto?";
+"edited.unsaved.message" = "Hay cambios sin guardar. Guarda los cambios antes de salir de la foto.";
+"edited.unsaved.discard" = "No guardar";

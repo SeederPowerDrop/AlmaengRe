@@ -52,13 +52,14 @@ struct VideoMediaReaderTests {
     #expect(max(directlyBounded.image.width, directlyBounded.image.height) <= 48)
   }
 
-  @Test("첫 프레임이 0초보다 늦게 시작하는 영상도 poster를 만든다")
-  func movieWithNoFrameAtExactZero() async throws {
+  @Test("첫 프레임이 0초·1초 탐색 범위보다 늦게 시작하는 영상도 poster를 만든다",
+    arguments: [0.05, 2.5])
+  func movieWithNoFrameAtExactZero(firstTimestamp: Double) async throws {
     let folder = try makeFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let url = folder.appendingPathComponent("delayed-first-frame.mov")
     try await writeMovie(to: url, transform: .identity,
-      firstTimestamp: CMTime(value: 1, timescale: 20))
+      firstTimestamp: CMTime(seconds: firstTimestamp, preferredTimescale: 600))
     let exact = AVAssetImageGenerator(asset: AVURLAsset(url: url))
     exact.requestedTimeToleranceBefore = .zero
     exact.requestedTimeToleranceAfter = .zero

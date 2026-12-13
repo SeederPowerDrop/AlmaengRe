@@ -9,6 +9,21 @@ import Testing
 @Suite("썸네일 사이드바의 창 가림과 선택 복귀", .serialized)
 @MainActor
 struct SidebarWindowVisibilityTests {
+  @Test("다중보기 연속 이동만 합치고 긴 키 반복 중에도 사이드바를 따라가게 한다")
+  func pageFollowHasBoundedDelay() {
+    let geometry = SidebarNativeScrollGeometry()
+    let start = ContinuousClock.now
+    #expect(geometry.pageRevealDelay(at: start) == .milliseconds(85))
+    geometry.didRevealPage(at: start + .milliseconds(100))
+    #expect(geometry.pageRevealDelay(at: start + .milliseconds(350)) == .milliseconds(420))
+    #expect(geometry.pageRevealDelay(at: start + .milliseconds(700)) == .milliseconds(300))
+    #expect(geometry.pageRevealDelay(at: start + .milliseconds(1050)) == .zero)
+    geometry.didRevealPage(at: start + .milliseconds(1060))
+    #expect(geometry.pageRevealDelay(at: start + .seconds(2)) == .milliseconds(85))
+    geometry.stop()
+    #expect(geometry.pageRevealDelay(at: start + .milliseconds(2100)) == .milliseconds(85))
+  }
+
   @MainActor private struct Fixture {
     let suite: String
     let defaults: UserDefaults
@@ -206,5 +221,68 @@ struct SidebarWindowVisibilityTests {
     }
     #expect(fixture.store.currentAsset?.url == selected)
     #expect(fixture.store.selectedURLs == [selected])
+  }
+
+  @Test("큰 목록의 먼 선택·필터 복귀·역순 정렬은 두 native anchor로 실제 카드를 드러낸다",
+    arguments: [ThumbnailPanelPlacement.left, .top], [false, true])
+  func largeCollectionUsesNativeGeometry(placement: ThumbnailPanelPlacement, rtl: Bool) async throws {
+    let count = Int(ProcessInfo.processInfo.environment["IMAGEVIEWER_SIDEBAR_SCALE_COUNT"] ?? "1024") ?? 1024
+    let fixture = try Fixture(count: count)
+    defer { fixture.cleanup() }
+    try await open(fixture, count: count)
+    let gate = OverviewRefinementGate()
+    gate.windowVisibilityChanged(isApplicationActive: false, isWindowVisible: false)
+    let (host, nativeWindow) = window(SidebarView(store: fixture.store, placement: placement,
+      visibilityGate: gate, observesNativeWindowVisibility: false, onBitmapStateApplied: { _ in })
+      .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+      .environment(\.colorScheme, rtl ? .dark : .light), width: placement.isHorizontal ? 620 : 340)
+    defer { close(nativeWindow); gate.stop() }
+    func selectedCardIsVisible() -> Bool {
+      let rows = descendants(SidebarNativeScrollAnchorView.self, in: host)
+        .filter { $0.index == fixture.store.currentIndex }
+      return rows.contains { row in
+        guard let scroll = row.enclosingScrollView else { return false }
+        let rectangle = row.convert(row.bounds, to: scroll.contentView)
+        let intersection = rectangle.intersection(scroll.contentView.bounds)
+        return intersection.width > 0 && intersection.height > 0
+      }
+    }
+    try await settle(host)
+    let initialRealizedCount = descendants(OverviewBitmapProbeView.self, in: host).count
+    #expect(initialRealizedCount > 0 && initialRealizedCount < min(64, count),
+      "A large panel must realize a viewport, not every source row")
+    let target = ((count - 1) / 5) * 5
+    fixture.store.selectForBatch(index: target, modifiers: [])
+    try await wait(host: host) { selectedCardIsVisible() }
+    let selected = fixture.store.currentAsset?.url
+    fixture.store.libraryQuery.searchText = "*picked*"
+    try await wait(host: host) { !fixture.store.isFiltering }
+    fixture.store.libraryQuery.searchText = ""
+    try await wait(host: host) {
+      !fixture.store.isFiltering && fixture.store.assets.count == count && selectedCardIsVisible()
+    }
+    fixture.store.libraryQuery.sort = .nameDescending
+    try await wait(host: host) { !fixture.store.isFiltering && selectedCardIsVisible() }
+    fixture.store.libraryQuery.sort = .nameAscending
+    try await wait(host: host) { !fixture.store.isFiltering && selectedCardIsVisible() }
+    #expect(fixture.store.currentAsset?.url == selected)
+    try await settle(host, passes: 2)
+    #expect(descendants(SidebarNativeScrollAnchorView.self, in: host).count <= 2)
+    #expect(descendants(OverviewBitmapProbeView.self, in: host).count < count / 2)
+
+    // Rapid multi-page reversals must cancel stale native jumps. Verify the
+    // selected card in both panel directions, including horizontal RTL.
+    fixture.store.presentationMode = .viewer
+    fixture.store.setImagesPerPage(6)
+    fixture.store.select(index: 0)
+    await Task.yield()
+    fixture.store.select(index: count / 2)
+    fixture.store.navigatePage(1)
+    fixture.store.navigatePage(1)
+    fixture.store.navigatePage(-1)
+    #expect(fixture.store.currentIndex == count / 2 + 6)
+    try await wait(host: host) { selectedCardIsVisible() }
+    try await settle(host)
+    #expect(selectedCardIsVisible())
   }
 }

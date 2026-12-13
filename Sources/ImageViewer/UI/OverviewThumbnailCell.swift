@@ -12,6 +12,7 @@ struct OverviewThumbnailCell: View {
   var defersLoadingForOcclusion = false
   var defersRefinement = false
   var overviewRefinementGate: OverviewRefinementGate? = nil
+  var overviewQuietRevision: UInt64? = nil
   var onBitmapStateApplied: (@MainActor (ThumbnailBitmapStateEvent) -> Void)? = nil
   var currentIndexForAsset: (@MainActor (URL) -> Int?)? = nil
   @Environment(\.displayScale) private var displayScale
@@ -46,6 +47,10 @@ struct OverviewThumbnailCell: View {
           }
         }
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .background {
+          ExternalFileDragRegion(store: store, asset: asset)
+            .accessibilityHidden(true)
+        }
 
         // This URL-backed cell can survive an order change without recreation.
         // Read the current ordinal from the same lookup as viewport membership.
@@ -73,6 +78,11 @@ struct OverviewThumbnailCell: View {
           .foregroundStyle(Color.primary.opacity(isSelected ? 1 : 0.85))
           .lineLimit(1)
           .truncationMode(.middle)
+          .help(isSelected ? BatchActionsL10n.text("drag.help") : asset.filename)
+          .background {
+            ExternalFileDragRegion(store: store, asset: asset)
+              .accessibilityHidden(true)
+          }
         if isSelected && !store.isPhotoMarking {
           // 선택 표식도 작은 사진을 가리지 않도록 파일 이름 옆에 둡니다.
           Image(systemName: "checkmark.circle.fill")
@@ -135,6 +145,7 @@ struct OverviewThumbnailCell: View {
       adjustments: store.adjustments(for: asset), prefersPreciseImage: true,
       defersLoading: isAdjustingSize || defersLoadingForOcclusion, prefersCompactPreview: true,
       defersRefinement: defersRefinement, overviewRefinementGate: overviewRefinementGate,
+      overviewQuietRevision: overviewQuietRevision,
       onDisplayedImageSizeChange: store.showsOverviewNumbers ? { size in
         if imagePixelSize != size { imagePixelSize = size }
       } : nil, onBitmapStateApplied: onBitmapStateApplied)

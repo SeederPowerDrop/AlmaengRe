@@ -55,6 +55,33 @@ struct OverviewNativeCellGeometryTests {
     }
   }
 
+  @Test("같은 셀의 연속 배치는 한 번만 알리고 실제 가시성은 native 좌표로 판정한다")
+  func layoutHintsCoalesceWithoutOverridingNativeMembership() async throws {
+    let host = Host(); defer { host.close() }
+    let registry = OverviewNativeCellGeometryRegistry(); defer { registry.stop() }
+    let observer = Observer()
+    registry.observer = observer
+    let current = scope()
+    let view = cell(0, registry: registry, scope: current,
+      frame: CGRect(x: 10, y: 10, width: 100, height: 60))
+    host.document.addSubview(view)
+    let id = try #require(view.assetID)
+    await nextMainQueueTurn()
+    let initial = observer.callbacks
+    for y in [200, 300, 400] {
+      view.configure(registry: registry, assetID: id, scope: current,
+        layoutFrame: CGRect(x: 10, y: y, width: 100, height: 60))
+    }
+    #expect(observer.callbacks == initial)
+    await nextMainQueueTurn()
+    #expect(observer.callbacks == initial + 1)
+    #expect(registry.visibleAssetIDs(in: host.scroll, window: host.window, scope: current) == [id])
+    view.configure(registry: registry, assetID: id, scope: current,
+      layoutFrame: CGRect(x: 10, y: 400, width: 100, height: 60))
+    await nextMainQueueTurn()
+    #expect(observer.callbacks == initial + 1)
+  }
+
   @Test("실제 NSClipView의 가시 영역을 읽고 frame 변경·스크롤·숨김·분리를 반영한다")
   func nativeClippingUsesCurrentCellGeometry() async throws {
     let host = Host(); defer { host.close() }

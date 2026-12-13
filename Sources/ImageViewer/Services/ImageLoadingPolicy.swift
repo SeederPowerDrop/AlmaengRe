@@ -91,16 +91,16 @@ struct ImageFileVersion: Hashable, Sendable {
   let modificationDate: Date?
 
   init(url: URL) {
-    self.url = url.standardizedFileURL
+    self.url = url.viewerFileIdentityURL
     // A new URL avoids Foundation's previously cached resource values after replacement.
-    let freshURL = URL(fileURLWithPath: self.url.path)
+    let freshURL = URL(fileURLWithPath: self.url.path, isDirectory: false)
     let values = try? freshURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
     byteCount = values?.fileSize
     modificationDate = values?.contentModificationDate
   }
 
   init(url: URL, byteCount: Int, modificationDate: Date) {
-    self.url = url.standardizedFileURL
+    self.url = url.viewerFileIdentityURL
     self.byteCount = byteCount
     self.modificationDate = modificationDate
   }

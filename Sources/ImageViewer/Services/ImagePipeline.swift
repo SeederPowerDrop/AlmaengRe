@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import ImageIO
@@ -50,6 +51,76 @@ private final class ImageSourceBox: NSObject {
   }
 }
 
+struct VisibleDNGReadPlan: Sendable {
+  var adviseCurrent = false
+  var sequential = false
+  var next: ImageFileVersion?
+}
+
+enum VisibleDNGReadAhead {
+  static func eligible(_ file: ImageFileVersion) -> Bool {
+    guard file.url.isFileURL, file.url.pathExtension.lowercased() == "dng",
+      let bytes = file.byteCount, (1_048_576...50_331_648).contains(bytes) else { return false }
+    return true
+  }
+
+  static func canReadSequentially(_ file: ImageFileVersion) -> Bool {
+    eligible(file) && (file.byteCount ?? 0) >= 32 << 20 && file.modificationDate != nil
+  }
+
+  /// Large RAW files can cause interleaved faults on slow USB bridges when
+  /// Core Image reads lazily while the next file is being advised. Finish the
+  /// admitted input first. Keep it local to this decode, never in sourceCache.
+  static func sequentialInput(_ file: ImageFileVersion) throws -> Data? {
+    guard canReadSequentially(file), let count = file.byteCount else { return nil }
+    try Task.checkCancellation()
+    let fd = file.url.withUnsafeFileSystemRepresentation { path -> Int32 in
+      guard let path else { return -1 }
+      return Darwin.open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW)
+    }
+    guard fd >= 0 else { return nil }
+    defer { Darwin.close(fd) }
+    var initial = stat()
+    guard fstat(fd, &initial) == 0, initial.st_mode & S_IFMT == S_IFREG,
+      initial.st_size == count else { return nil }
+    var data = Data(count: count)
+    try data.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
+      var offset = 0
+      while offset < count {
+        try Task.checkCancellation()
+        let n = Darwin.read(fd, bytes.baseAddress!.advanced(by: offset), min(1 << 20, count - offset))
+        if n < 0 && errno == EINTR { continue }
+        guard n > 0 else { throw ImagePipelineError.decodingFailed(file.url) }
+        offset += n
+      }
+    }
+    try Task.checkCancellation()
+    var final = stat()
+    guard fstat(fd, &final) == 0, final.st_size == initial.st_size,
+      final.st_mtimespec.tv_sec == initial.st_mtimespec.tv_sec,
+      final.st_mtimespec.tv_nsec == initial.st_mtimespec.tv_nsec
+    else { throw ImagePipelineError.decodingFailed(file.url) }
+    return data
+  }
+
+  /// A kernel cache hint only. No user-space file buffer, persistent copy,
+  /// extra decoder or fallback read. Do not follow links or open special files.
+  static func advise(_ file: ImageFileVersion) {
+    guard !Task.isCancelled, eligible(file), let bytes = file.byteCount else { return }
+    let fd = file.url.withUnsafeFileSystemRepresentation { path -> Int32 in
+      guard let path else { return -1 }
+      return Darwin.open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW)
+    }
+    guard fd >= 0 else { return }
+    defer { Darwin.close(fd) }
+    var info = stat()
+    guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+      info.st_size == bytes, !Task.isCancelled else { return }
+    var range = radvisory(ra_offset: 0, ra_count: Int32(bytes))
+    _ = fcntl(fd, F_RDADVISE, &range)
+  }
+}
+
 private struct FrameCacheKey: Hashable, Sendable {
   let file: ImageFileVersion
   let frameIndex: Int
@@ -87,6 +158,11 @@ actor ImagePipeline {
   private let metadataNamespace = UUID()
   private let cacheClientID = UUID()
   private var cache = ImageCostCache<FrameCacheKey, RenderedFrame>(costLimit: 0)
+  // Small metadata values only; no source handles or decoded image buffers.
+  // Minimum accounting cost also bounds the entry count to 64.
+  private var metadataCache = ImageCostCache<ImageFileVersion, ImageMetadata>(costLimit: 1_048_576)
+  private var metadataCacheHits: UInt64 = 0
+  private var metadataReads: UInt64 = 0
   private var generation: UInt64 = 0
   private var resourceRevision: UInt64 = 0
   private var registeredCacheClient = false
@@ -115,8 +191,15 @@ actor ImagePipeline {
     try Task.checkCancellation()
     let file = ImageFileVersion(url: url)
     guard file.byteCount != 0 else { throw ImagePipelineError.emptyFile(url) }
+    if file.byteCount != nil, file.modificationDate != nil,
+      let cached = metadataCache.value(for: file) {
+      metadataCacheHits &+= 1
+      return cached
+    }
+    let inputGeneration = generation
     let decoder = metadataDecoder
-    return try await governor.value(
+    metadataReads &+= 1
+    let result: ImageMetadata = try await governor.value(
       for: ImageResourceWorkKey(namespace: metadataNamespace, key: file),
       url: url
     ) { _ in
@@ -126,6 +209,19 @@ actor ImagePipeline {
       }
       return try await decoder.metadata(for: url)
     }
+    try Task.checkCancellation()
+    if inputGeneration == generation, file.byteCount != nil, file.modificationDate != nil {
+      let strings = [result.colorModel, result.profileName, result.typeIdentifier, result.cameraMake,
+        result.cameraModel, result.lensModel, result.imageDescription, result.copyright,
+        result.software, result.artist, result.capturedAt]
+      let cost = 16_384 + strings.compactMap { $0 }.reduce(0) { $0 + $1.utf8.count * 2 }
+      metadataCache.insert(result, for: file, cost: cost)
+    }
+    return result
+  }
+
+  func metadataCacheSnapshot() -> (entries: Int, bytes: Int, limit: Int, hits: UInt64, reads: UInt64) {
+    (metadataCache.count, metadataCache.totalCost, metadataCache.costLimit, metadataCacheHits, metadataReads)
   }
 
   func renderFrame(
@@ -134,7 +230,7 @@ actor ImagePipeline {
     maxPixelSize: Int?,
     adjustments: ImageAdjustments,
     prefersHDR: Bool,
-    priority: ImageWorkPriority = .visible
+    priority: ImageWorkPriority = .visible, isDenseViewerDetail: Bool = false
   ) async throws -> RenderedFrame {
     try Task.checkCancellation()
     if MediaFormatRegistry.isPlaybackMedia(url), maxPixelSize == nil || !adjustments.isIdentity {
@@ -155,9 +251,13 @@ actor ImagePipeline {
 
     let workers = workers
     let largeImageDecoder = largeImageDecoder
+    let workKey = ImageResourceWorkKey(namespace: renderNamespace, key: key)
+    let visibleDNG = isDenseViewerDetail && priority == .visible && key.frameIndex == 0
+      && key.pixelSize != nil && key.prefersHDR && adjustments.isIdentity
+      && VisibleDNGReadAhead.eligible(key.file) ? key.file : nil
     let frame = try await governor.value(
-      for: ImageResourceWorkKey(namespace: renderNamespace, key: key), url: url, priority: priority
-    ) { slot in
+      for: workKey, url: url, priority: priority, visibleDNG: visibleDNG
+    ) { [governor] slot in
       // Storage admission can suspend a caller after its first cache miss. A
       // second caller may finish before this job reaches the scheduler at all.
       if let cached = await self.cachedFrame(for: key) { return cached }
@@ -167,12 +267,13 @@ actor ImagePipeline {
         return try await self.remember(frame, for: key)
       }
       let decoder = key.needsSerialDecoder ? largeImageDecoder : workers[slot]
+      let plan = visibleDNG != nil ? await governor.visibleDNGPlan(for: workKey) : VisibleDNGReadPlan()
       let frame = try await decoder.renderFrame(
         file: key.file, inputGeneration: inputGeneration,
         frameIndex: key.frameIndex, maxPixelSize: key.pixelSize,
         adjustments: key.adjustments, prefersHDR: key.prefersHDR,
         usesSpatialPreview: key.usesSpatialPreview,
-        hdrFallback: key.needsSerialDecoder ? nil : largeImageDecoder)
+        hdrFallback: key.needsSerialDecoder ? nil : largeImageDecoder, dngPlan: plan)
       // Publish before completing the shared job, so later admitted work can
       // find these exact pixels even before the original waiter resumes.
       return try await self.remember(frame, for: key)
@@ -243,6 +344,7 @@ actor ImagePipeline {
 
   func purgeCaches() async {
     generation &+= 1
+    metadataCache.removeAll()
     cache.removeAll()
     decodedInputs.removeAll()
     await clearDecoderCaches()
@@ -302,6 +404,7 @@ actor ImagePipeline {
       // repopulate the cache even if the budget recovers before it completes.
       if budget == 0 {
         generation &+= 1
+        metadataCache.removeAll()
         cache.removeAll()
         decodedInputs.removeAll()
       }
@@ -419,13 +522,14 @@ private actor ImageDecoder {
     adjustments: ImageAdjustments,
     prefersHDR: Bool,
     usesSpatialPreview: Bool,
-    hdrFallback: ImageDecoder? = nil
+    hdrFallback: ImageDecoder? = nil, dngPlan: VisibleDNGReadPlan = .init()
   ) async throws -> RenderedFrame {
     try Task.checkCancellation()
     // Gain-map JPEG and high-bit HEIC/AVIF can require a full HDR workspace too.
     // Inspect before decoding and route them through the single large-image actor.
-    if let hdrFallback, let source = imageSource(for: file),
-      shouldPreserveHDR(source: source, url: file.url)
+    let inspectedSource = hdrFallback == nil ? nil : imageSource(for: file)
+    if let hdrFallback, let inspectedSource,
+      shouldPreserveHDR(source: inspectedSource, url: file.url)
     {
       return try await hdrFallback.renderFrame(file: file, inputGeneration: inputGeneration,
         frameIndex: frameIndex,
@@ -435,7 +539,8 @@ private actor ImageDecoder {
     return try autoreleasepool {
       try decodeFrame(file: file, inputGeneration: inputGeneration,
         frameIndex: frameIndex, maxPixelSize: maxPixelSize,
-        adjustments: adjustments, prefersHDR: prefersHDR, usesSpatialPreview: usesSpatialPreview)
+        adjustments: adjustments, prefersHDR: prefersHDR, usesSpatialPreview: usesSpatialPreview,
+        dngPlan: dngPlan, inspectedSDRSource: inspectedSource)
     }
   }
 
@@ -446,15 +551,31 @@ private actor ImageDecoder {
     maxPixelSize: Int?,
     adjustments: ImageAdjustments,
     prefersHDR: Bool,
-    usesSpatialPreview: Bool
+    usesSpatialPreview: Bool, dngPlan: VisibleDNGReadPlan, inspectedSDRSource: CGImageSource?
   ) throws -> RenderedFrame {
     try Task.checkCancellation()
     let url = file.url
-    let source = imageSource(for: file)
+    // The routing check above already tested both gain-map formats for this
+    // exact source. Only reuse a negative result on the same actor and call.
+    if dngPlan.adviseCurrent { VisibleDNGReadAhead.advise(file) }
+    let bytes = dngPlan.sequential ? try VisibleDNGReadAhead.sequentialInput(file) : nil
+    let memorySource = bytes.flatMap {
+      CGImageSourceCreateWithData($0 as CFData, [kCGImageSourceShouldCache: false] as CFDictionary)
+    }
+    let source = inspectedSDRSource ?? memorySource ?? imageSource(for: file)
     let frameCount = max(1, source.map(CGImageSourceGetCount) ?? 1)
     let frameIndex = min(max(0, requestedFrameIndex), frameCount - 1)
     let pixelBucket = maxPixelSize ?? 0
-    let preservesHDRSource = source.map { shouldPreserveHDR(source: $0, url: url) } ?? true
+    let isCameraRAW = ImageFormatRegistry.cameraRAWExtensions.contains(url.pathExtension.lowercased())
+    let wantsPrimaryRAWPrecision = prefersHDR && isCameraRAW && frameIndex == 0
+    // A sensor RAW needs its high-precision source even without an Apple/ISO
+    // gain map. Samsung DNGs can otherwise take the SDR ImageIO thumbnail path
+    // and return eight-bit first pixels even for an explicit HDR-quality frame.
+    let preservesHDRSource: Bool
+    if wantsPrimaryRAWPrecision { preservesHDRSource = true }
+    else if inspectedSDRSource != nil { preservesHDRSource = false }
+    else if let source { preservesHDRSource = shouldPreserveHDR(source: source, url: url) }
+    else { preservesHDRSource = true }
     var sourcePixelSize: CGSize?
     if let source,
       let properties = CGImageSourceCopyPropertiesAtIndex(source, frameIndex, nil) as? [CFString: Any]
@@ -472,10 +593,13 @@ private actor ImageDecoder {
     let input: CIImage
     var isDirectRAW = false
     var directlyDecodedBitmap: CGImage?
-    var shouldDecodeWithImageIO = frameCount > 1
+    var shouldDecodeWithImageIO = frameCount > 1 && !wantsPrimaryRAWPrecision
     if !shouldDecodeWithImageIO, pixelBucket > 0, source != nil {
       shouldDecodeWithImageIO = !preservesHDRSource
     }
+    let options: [CIImageOption: Any] = [
+      .applyOrientationProperty: true, .expandToHDR: prefersHDR, .cacheImmediately: false,
+    ]
     if let source,
       shouldDecodeWithImageIO,
       let frameImage = reusableImageIOFrame(
@@ -490,15 +614,9 @@ private actor ImageDecoder {
       // 수천만 화소 JPEG/RAW를 온전히 디코딩한 뒤 줄이는 비용을 피하는 핵심 경로입니다.
       input = CIImage(cgImage: frameImage)
       if !preservesHDRSource { directlyDecodedBitmap = frameImage }
-    } else if frameCount == 1,
-      let directImage = CIImage(
-        contentsOf: url,
-        options: [
-          .applyOrientationProperty: true,
-          .expandToHDR: prefersHDR,
-          .cacheImmediately: false,
-        ]
-      )
+    } else if frameCount == 1 || wantsPrimaryRAWPrecision,
+      let directImage = bytes.flatMap({ CIImage(data: $0, options: options) })
+        ?? CIImage(contentsOf: url, options: options)
     {
       input = directImage
       isDirectRAW = ImageFormatRegistry.cameraRAWExtensions.contains(url.pathExtension.lowercased())
@@ -519,6 +637,7 @@ private actor ImageDecoder {
     // A decoded SDR bitmap already carries its ICC profile. Core Animation performs
     // display color management; an identity edit needs no extra GPU/P3/half-float copy.
     if let bitmap = directlyDecodedBitmap,
+      !wantsPrimaryRAWPrecision,
       adjustments.isIdentity,
       pixelBucket == 0 || max(bitmap.width, bitmap.height) <= pixelBucket
     {
@@ -566,6 +685,7 @@ private actor ImageDecoder {
       : CGColorSpace(name: CGColorSpace.displayP3)!
     let outputFormat: CIFormat = prefersHDR ? .RGBAh : .RGBA8
 
+    if isDirectRAW, let nextDNG = dngPlan.next { VisibleDNGReadAhead.advise(nextDNG) }
     let colorManagedImage = context.createCGImage(
       image,
       from: extent,

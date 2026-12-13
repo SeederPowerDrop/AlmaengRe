@@ -6,6 +6,25 @@ import Testing
 @Suite("Space 별도 미리보기", .serialized)
 @MainActor
 struct QuickPreviewTests {
+  @Test("편집 중 미리보기를 넘겨도 원래 사진과 편집 상태를 유지한다", arguments: [false, true])
+  func previewKeepsDraft(multiple: Bool) async throws {
+    let fixture = try Fixture()
+    defer { fixture.clean() }
+    let store = try await fixture.open()
+    store.presentationMode = .overview
+    store.select(index: 0)
+    if multiple { store.selectAllAssets() }
+    let selected = store.selectedURLs
+    store.rotateClockwise()
+    store.openQuickPreview(presentWindow: false)
+    let preview = try #require(store.quickPreviewController)
+    preview.session.step(1)
+    #expect(preview.session.index == 1)
+    preview.requestClose()
+    #expect(store.currentIndex == 0 && store.selectedURLs == selected)
+    #expect(store.hasUnsavedImageEdits && !store.editingDialogPresented)
+  }
+
   @Test("단일·다중보기의 상태와 몽땅보기의 복수 선택을 보존한다", arguments: [1, 4, 0])
   func independentNavigation(count: Int) async throws {
     let fixture = try Fixture()

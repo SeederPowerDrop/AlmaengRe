@@ -17,6 +17,9 @@ struct ThumbnailDiskCacheSnapshot: Sendable {
   /// False when access failures leave unknown bytes or conservative previous
   /// estimates. Do not present byteCount as a current measurement in that case.
   var isComplete: Bool = true
+  var writes: UInt64 = 0
+  var writtenBytes: UInt64 = 0
+  var duplicateWritesAvoided: UInt64 = 0
 }
 
 private final class ThumbnailDiskCacheScanStatus: @unchecked Sendable {
@@ -45,6 +48,7 @@ actor ThumbnailDiskCache {
     var byteCount: Int
     var lastAccess: Date
     var persistedLastAccess: Date?
+    var writtenThisSession = false
     var isReadable = true
     var needsRemoval = false
   }
@@ -88,6 +92,9 @@ actor ThumbnailDiskCache {
   private var lastDeletionAttempt: Date?
   private var hits: UInt64 = 0
   private var misses: UInt64 = 0
+  private var writes: UInt64 = 0
+  private var writtenBytes: UInt64 = 0
+  private var duplicateWritesAvoided: UInt64 = 0
 
   init(directory: URL, previewByteLimit: Int = 128 * 1_024 * 1_024,
     exactByteLimit: Int = 384 * 1_024 * 1_024,
@@ -175,6 +182,16 @@ actor ThumbnailDiskCache {
     else { return }
     let sourceHash = sourceHash(for: key)
     let identifier = identifier(sourceHash: sourceHash, tier: tier, pixelSize: key.pixelSize)
+    // Identical requests can finish on separate pipelines. A completed entry
+    // from this writer is already the same deterministic thumbnail. Verify its
+    // file version cheaply before avoiding both PNG encoding and disk writes.
+    if let entry = entries[identifier], entry.writtenThisSession, entry.isReadable, !entry.needsRemoval,
+      let attributes = try? files.attributesOfItem(atPath: directory.appendingPathComponent(identifier).path),
+      (attributes[.size] as? NSNumber)?.intValue == entry.byteCount,
+      attributes[.modificationDate] as? Date == entry.persistedLastAccess {
+      duplicateWritesAvoided &+= 1
+      return
+    }
     // Determine the real compressed cost before creating a file. Previously a
     // failed LRU removal could leave both old and newly written PNGs on disk.
     // Only this serial writer owns the temporary encoded buffer (at most 4096²).
@@ -209,7 +226,9 @@ actor ThumbnailDiskCache {
       if entries[identifier] != nil { removeMetadata(identifier) }
       addMetadata(identifier, entry: Entry(sourceHash: sourceHash, tier: tier,
         pixelSize: key.pixelSize, byteCount: bytes, lastAccess: now(),
-        persistedLastAccess: attributes[.modificationDate] as? Date))
+        persistedLastAccess: attributes[.modificationDate] as? Date, writtenThisSession: true))
+      writes &+= 1
+      writtenBytes &+= UInt64(bytes)
     } catch {
       // Caches are optional, including on read-only/full disks.
     }
@@ -225,7 +244,8 @@ actor ThumbnailDiskCache {
       byteLimit: overflow ? Int.max : combinedLimit,
       previewBytes: previewBytes + unindexedPreviewBytes,
       exactBytes: exactBytes + unindexedExactBytes, hits: hits, misses: misses,
-      isComplete: isAccountingComplete)
+      isComplete: isAccountingComplete, writes: writes, writtenBytes: writtenBytes,
+      duplicateWritesAvoided: duplicateWritesAvoided)
   }
 
   @discardableResult
@@ -254,7 +274,7 @@ actor ThumbnailDiskCache {
   private func sourceHash(for key: ThumbnailCacheKey) -> String {
     let parts = [
       "thumbnail-algorithm-\(Self.algorithmVersion)",
-      key.fileURL.standardizedFileURL.absoluteString,
+      key.fileURL.absoluteString,
       key.byteCount.map(String.init) ?? "unknown",
       key.modificationDate.map { String($0.timeIntervalSinceReferenceDate.bitPattern) } ?? "unknown",
     ]

@@ -43,3 +43,6 @@
 
 "share.toolbar" = "Teilen";
 "export.toolbar" = "Konvertieren und exportieren…";
+
+"drag.help" = "Ziehe die ausgewählten Dateien in eine andere App. Halte in der Mehrfachansicht die Wahltaste gedrückt, um aus einem vergrößerten Bild zu ziehen.";
+"drag.unavailable" = "Die ausgewählten Dateien konnten nicht gezogen werden. Entpacke Archiveinträge zuerst und prüfe, ob die Originaldateien zugänglich sind.";

@@ -14,6 +14,20 @@ struct AssetURLIndex {
     self.positions = positions
   }
 
+  /// Restore only surviving URLs and the first selected row in the new sort order.
+  static func retainedSelection(_ selected: Set<URL>, in assets: [ImageAsset])
+    -> (urls: Set<URL>, anchor: Int?) {
+    guard !selected.isEmpty else { return ([], nil) }
+    var retained = Set<URL>()
+    var anchor: Int?
+    for (index, asset) in assets.enumerated() where selected.contains(asset.url) {
+      if anchor == nil { anchor = index }
+      retained.insert(asset.url)
+      if retained.count == selected.count { break }
+    }
+    return (retained, anchor)
+  }
+
   func firstIndex(for url: URL) -> Int? { positions[url]?.first }
 
   func assets(matching urls: Set<URL>, in assets: [ImageAsset]) -> [ImageAsset] {

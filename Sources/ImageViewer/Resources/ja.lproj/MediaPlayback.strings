@@ -37,3 +37,5 @@
 "overview.audio.file" = "音声ファイル";
 "overview.video.preview.help" = "再生ボタンにカーソルを置くと、動画を消音でプレビューします。カーソルを離すと停止します。";
 "overview.audio.preview.help" = "再生ボタンにカーソルを置くと、音声を試聴します。カーソルを離すと停止します。";
+"video.repeat" = "繰り返し再生";
+"video.repeat.help" = "再生中の動画が終わったら、最初からもう一度再生します。";

@@ -7,6 +7,37 @@ import Testing
 
 @Suite("캐시 썸네일 복구의 공유 작업 예산")
 struct CachedThumbnailWorkloadTests {
+  @Test("활성 다중보기 내장 미리보기만 지연을 나누고 원본과 보호 모드의 대기는 보존한다")
+  func visibleEmbeddedPacing() async {
+    var snapshot = ImageResourceSnapshot(physicalMemory: 16 << 30, activeProcessorCount: 8,
+      appleSilicon: true, memoryPressure: .warning)
+    let governor = ImageResourceGovernor(snapshot: snapshot, monitorsMemoryPressure: false)
+    let split = await governor.executionDelays(for: .external, workload: .source, triesEmbeddedPreview: true)
+    let normal = await governor.executionDelays(for: .external, workload: .source, triesEmbeddedPreview: false)
+    #expect(split.initial < normal.initial && split.initial > 0)
+    #expect(split.initial + split.fallback == normal.initial)
+    #expect(normal.fallback == 0)
+    for mode in [ImageLoadingMode.slow, .normal] {
+      await governor.setMode(mode)
+      let delay = await governor.executionDelays(for: .external, workload: .source, triesEmbeddedPreview: true)
+      #expect(delay.fallback == 0 && delay.initial >= normal.initial)
+    }
+    await governor.setMode(.comfortable)
+    let active = snapshot
+    for reason in 0..<4 {
+      snapshot = active
+      switch reason {
+      case 0: snapshot.isAppActive = false
+      case 1: snapshot.lowPowerMode = true
+      case 2: snapshot.thermal = .serious
+      default: snapshot.memoryPressure = .critical
+      }
+      await governor.update(snapshot)
+      let delay = await governor.executionDelays(for: .external, workload: .source, triesEmbeddedPreview: true)
+      #expect(delay.fallback == 0 && delay.initial >= normal.initial)
+    }
+  }
+
   private enum ProbeError: Error { case timeout }
 
   private actor Probe {

@@ -43,3 +43,6 @@
 
 "share.toolbar" = "Partager";
 "export.toolbar" = "Convertir et exporter…";
+
+"drag.help" = "Glissez les fichiers sélectionnés vers une autre app. En vue multiple, maintenez Option pour glisser depuis une image agrandie.";
+"drag.unavailable" = "Impossible de glisser les fichiers sélectionnés. Extrayez d’abord les éléments compressés et vérifiez que les fichiers originaux sont accessibles.";

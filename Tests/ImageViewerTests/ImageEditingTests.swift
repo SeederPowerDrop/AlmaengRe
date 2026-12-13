@@ -178,21 +178,28 @@ struct ImageEditingTests {
     #expect(store.currentAsset == otherAsset)
     #expect(store.adjustments(for: capturedAsset).crop == crop)
     #expect(store.currentAdjustments.isIdentity)
-    // 시트의 초안을 만든 뒤 사진이 회전되어도 동일한 원본 영역을 적용합니다.
+    // 이동 전에는 먼저 저장 여부를 결정합니다. 취소한 상태에서도 캡처한
+    // 자르기 좌표를 현재 회전에 맞추며 다른 파일에는 적용하지 않습니다.
     store.select(index: 0)
+    store.resolveUnsavedImageEdits(.discard)
     store.rotateClockwise()
     store.select(index: 1)
+    #expect(store.unsavedImageEdits != nil && store.currentAsset == capturedAsset)
+    store.resolveUnsavedImageEdits(.cancel)
     store.applyCrop(crop, to: capturedAsset, relativeTo: .identity)
-    #expect(store.currentAsset == otherAsset)
     #expect(store.adjustments(for: capturedAsset).normalizedQuarterTurns == 1)
     #expect(store.adjustments(for: capturedAsset).crop == crop.rotatedClockwise())
-    #expect(store.currentAdjustments.isIdentity)
+    #expect(store.adjustments(for: otherAsset).isIdentity)
+    store.open(urls: [directory])
+    #expect(store.unsavedImageEdits != nil)
+    store.resolveUnsavedImageEdits(.discard)
+    try await waitForLoad(store)
     try FileManager.default.removeItem(at: capturedAsset.url)
     store.open(urls: [directory])
     try await waitForLoad(store)
     #expect(store.assets == [otherAsset])
     store.applyCrop(.full, to: capturedAsset, relativeTo: .identity)
-    #expect(store.adjustments(for: capturedAsset).crop == crop.rotatedClockwise())
+    #expect(store.adjustments(for: capturedAsset).isIdentity)
     #expect(store.currentAdjustments.isIdentity)
   }
 

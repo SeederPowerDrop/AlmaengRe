@@ -7,6 +7,44 @@ import Testing
 @MainActor
 @Suite("빠른 이미지 이동 중 표시 유지와 비동기 프레임 교체")
 struct ViewerFrameLoaderTests {
+  @Test("다중보기의 비율 보완은 첫 입력부터 기다린 시간을 차감한다", arguments: ["jpg", "dng"])
+  func denseGeometryKeepsOriginalQuietWindow(ext: String) async throws {
+    var time: TimeInterval = 0
+    let settling = ControlledViewerSettling()
+    let loader = ViewerFrameLoader(now: { time }, waitForSettling: { await settling.wait($0) })
+    let previews = ControlledViewerFrames()
+    let renders = ControlledViewerFrames()
+    defer { loader.stop(); Task { await settling.releaseAll() } }
+    let asset = request(1).asset.replacingURL(URL(fileURLWithPath: "/test." + ext))
+    func make(fitted: Bool) -> ViewerFrameRequest {
+      ViewerFrameRequest(asset: asset, maxPixelSize: fitted ? 768 : 1024,
+        adjustments: .identity, prefersHDR: true, loadingPolicy: .responsive,
+        awaitsPreviewGeometry: !fitted)
+    }
+    let initial = make(fitted: false)
+    let fitted = make(fitted: true)
+    load(initial, into: loader, previews: previews, renders: renders)
+    try await waitUntil { await previews.starts.count == 1 }
+    try await waitUntil { await settling.delays.count == 1 }
+    await previews.succeed(0, with: try frame(width: 512))
+    try await waitUntil { loader.presentation?.request == initial }
+    time = 0.25
+    loader.load(fitted, cachedPreview: { _ in
+      Issue.record("이미 표시 중인 같은 사진의 미리보기를 다시 조회함")
+      return nil
+    }, preview: { try await previews.run($0) },
+      render: { try await renders.run($0, frameIndex: $1) })
+    try await waitUntil { await settling.delays.count == 2 }
+    #expect(await previews.starts.count == 1)
+    #expect(await settling.delays == [.milliseconds(450), .milliseconds(200)])
+    #expect(await renders.starts.isEmpty)
+    await settling.releaseAll()
+    try await waitUntil { await renders.starts.count == 1 }
+    #expect(await renders.starts.first?.request == fitted)
+    await renders.succeed(0, with: try frame(width: 768))
+    try await waitUntil { loader.presentation?.request == fitted }
+  }
+
   @Test("RAW 비율 보완은 새 입력이 아니므로 이미 기다린 시간을 재사용한다",
     arguments: [false, true])
   func rawGeometryKeepsOriginalQuietWindow(rapidNavigation: Bool) async throws {

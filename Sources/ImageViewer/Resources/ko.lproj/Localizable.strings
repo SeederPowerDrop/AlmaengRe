@@ -884,3 +884,20 @@
 "cache.profile.detail.raw" = "큰 RAW를 왕복할 때 정밀 이미지를 더 많이 재사용합니다.";
 "cache.profile.budget" = "정상 사용 시 캐시 상한: 정밀 이미지 %@ · 썸네일 %@";
 "cache.profile.help" = "메모리를 미리 점유하지 않습니다. 앱 전체 메모리 제한은 아니며, 다른 앱 사용이나 메모리 압박 시 자동으로 줄입니다. 원본 품질과 디스크 캐시 용량은 바뀌지 않습니다.";
+"startup.restoreWorkspace" = "앱 시작 시 이전 폴더 열기";
+"update.complete" = "알맹Re %@ 업데이트 완료";
+"update.summary.1.5.5" = "폴더 트리에서 폴더를 복사하거나 이동하고 Finder에서 바로 볼 수 있습니다. 이제 앱을 시작할 때 이전 폴더를 다시 열 수도 있습니다.";
+
+"edited.save.title" = "편집한 이미지 저장…";
+
+"edited.save.copy" = "다른 이름으로 저장…";
+
+"edited.save.replace" = "원본 덮어쓰기";
+
+"edited.save.copyOnly" = "이 이미지는 다른 이름으로 저장할 수 있습니다.";
+
+// Image editing history and unsaved changes
+"edited.undo" = "이전 편집으로 되돌리기";
+"edited.unsaved.title" = "사진의 변경 사항을 저장할까요?";
+"edited.unsaved.message" = "저장하지 않은 편집이 있습니다. 저장을 마친 뒤에만 사진을 떠납니다.";
+"edited.unsaved.discard" = "저장 안 함";

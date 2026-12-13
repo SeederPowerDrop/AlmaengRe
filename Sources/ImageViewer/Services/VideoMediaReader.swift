@@ -55,12 +55,17 @@ enum VideoMediaReader {
   }
 }
 
-/// Configuration is complete before the one asynchronous generation starts.
-/// The cancellation handler only calls AVFoundation's cancellation API.
+/// Normal files use one asynchronous generation. Only a missing-time failure
+/// admits a bounded compressed-header lookup and one retry. Cancellation reaches
+/// both native operations without retaining a converted copy of the movie.
 private final class VideoPosterRequest: @unchecked Sendable {
+  private let asset: AVAsset
   private let generator: AVAssetImageGenerator
+  private let readerLock = NSLock()
+  private var activeReader: AVAssetReader?
 
   init(asset: AVAsset, maxPixelSize: Int) {
+    self.asset = asset
     generator = AVAssetImageGenerator(asset: asset)
     generator.appliesPreferredTrackTransform = true
     generator.maximumSize = CGSize(width: maxPixelSize, height: maxPixelSize)
@@ -76,11 +81,62 @@ private final class VideoPosterRequest: @unchecked Sendable {
   func value() async throws -> RenderedFrame {
     try await withTaskCancellationHandler {
       try Task.checkCancellation()
-      let result = try await generator.image(at: .zero)
+      let result: (image: CGImage, actualTime: CMTime)
+      do { result = try await generator.image(at: .zero) }
+      catch {
+        let native = error as NSError
+        guard native.domain == AVFoundationErrorDomain,
+          native.code == AVError.Code.noImageAtTime.rawValue else { throw error }
+        try Task.checkCancellation()
+        // Some phone movies have no sample until 1–3 seconds even though the
+        // track reports a zero start. Retry only this timing failure, once, in
+        // a bounded five-second interval from container zero. Normal
+        // posters keep the cheap first request; no full-movie search is added.
+        // Empty edit-list segments can ignore even a wider tolerance at zero.
+        // Inspect one compressed sample's timestamp without decoding its pixels.
+        let time = try await firstSampleTime() ?? .zero
+        try Task.checkCancellation()
+        generator.requestedTimeToleranceAfter = CMTime(seconds: max(0, 5 - time.seconds), preferredTimescale: 600)
+        result = try await generator.image(at: time)
+      }
       try Task.checkCancellation()
       return RenderedFrame(image: result.image, frameIndex: 0, frameCount: 1, duration: nil)
     } onCancel: {
       self.generator.cancelAllCGImageGeneration()
+      self.readerLock.withLock { self.activeReader }?.cancelReading()
     }
+  }
+
+  private func firstSampleTime() async throws -> CMTime? {
+    guard let track = try await asset.loadTracks(withMediaType: .video).first,
+      let reader = try? AVAssetReader(asset: asset) else { return nil }
+    let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+    output.alwaysCopiesSampleData = false
+    guard reader.canAdd(output) else { return nil }
+    reader.add(output)
+    let duration = try await asset.load(.duration)
+    let seconds = duration.isNumeric && duration.seconds > 0 ? min(5, duration.seconds) : 5
+    reader.timeRange = CMTimeRange(start: .zero, duration: CMTime(seconds: seconds, preferredTimescale: 600))
+    readerLock.withLock { activeReader = reader }
+    defer {
+      readerLock.withLock { if activeReader === reader { activeReader = nil } }
+      reader.cancelReading()
+    }
+    try Task.checkCancellation()
+    guard reader.startReading() else { try Task.checkCancellation(); return nil }
+    // At most eight compressed headers; no unbounded scan or image buffer.
+    for _ in 0..<8 {
+      try Task.checkCancellation()
+      guard let sample = output.copyNextSampleBuffer() else { return nil }
+      // AVAssetReader can vend an empty-media buffer for the leading edit.
+      // Its zero timestamp is not a video frame and must not be retried.
+      guard CMSampleBufferGetNumSamples(sample) > 0,
+        CMSampleBufferGetTotalSampleSize(sample) > 0 else { continue }
+      // The raw compressed PTS can still be zero after a leading empty edit;
+      // the output PTS is the edited container timeline used by the generator.
+      let time = CMSampleBufferGetOutputPresentationTimeStamp(sample)
+      if time.isNumeric, time.seconds >= 0, time.seconds <= 5 { return time }
+    }
+    return nil
   }
 }

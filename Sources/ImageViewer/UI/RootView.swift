@@ -27,7 +27,10 @@ struct RootView: View {
       if store.showsHome {
         HomeView(store: store)
       } else {
-        libraryWorkspace
+        // The window supplies the viewport (including its minimum size).
+        // Keep page-dependent controls out of AppKit's repeated min/max size
+        // probes. The overlay still receives the actual size on every resize.
+        Color.clear.overlay { libraryWorkspace }
       }
 
       if store.isLoading || (store.showsHome && store.isRestoringSession) {
@@ -181,6 +184,18 @@ struct RootView: View {
         }
       }
     }
+    .background { ImageEditsWindowGuard(store: store).frame(width: 0, height: 0) }
+    .sheet(isPresented: Binding(get: { store.editingDialogPresented }, set: {
+      if !$0 && !store.isExporting { store.dismissEditingDialog() }
+    })) {
+      if let request = store.unsavedImageEdits {
+        UnsavedImageEditsSheet(request: request, choose: store.resolveUnsavedImageEdits)
+      } else if let request = store.editedImageSave {
+        EditedImageSaveSheet(request: request, format: store.exportFormat, quality: store.exportQuality) {
+          store.finishEditedImageSave(request, overwrite: $0, format: $1, quality: $2)
+        }
+      }
+    }
     .sheet(item: $store.wallpaperRequest) { request in
       WallpaperSettingsView(store: store, request: request)
     }
@@ -205,18 +220,16 @@ struct RootView: View {
       store.pauseSlideshow()
       store.saveSessionNow()
     }
-    .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-      store.saveSessionNow()
-    }
     .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in
       store.pauseSlideshow()
     }
     .onDisappear { store.pauseSlideshow() }
     .dropDestination(for: URL.self) { urls, _ in
       isFileDropTargeted = false
+      guard ExternalFileDragSource.shared.assetsDragged(from: store) == nil else { return false }
       return store.openExternally(urls: urls)
     } isTargeted: { isTargeted in
-      isFileDropTargeted = isTargeted
+      isFileDropTargeted = isTargeted && ExternalFileDragSource.shared.assetsDragged(from: store) == nil
     }
     .onChange(of: store.prefersHDR) { _, _ in
       store.purgeCaches(clearDisk: false)
@@ -304,7 +317,10 @@ struct RootView: View {
           Divider()
         }
 
-        viewerContent
+        // The sidebar and inspector determine the remaining viewport. Don't
+        // measure every alternative of the viewer's adaptive controls while
+        // the surrounding stacks probe widths during a sidebar scroll.
+        GeometryReader { _ in viewerContent }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
 
         if showsThumbnailPanel(at: .right) {
@@ -388,7 +404,10 @@ struct RootView: View {
 
 
   private var viewerContent: some View {
-    Group {
+    // A concrete host retains the input region while its mode-specific child
+    // changes. Group distributes backgrounds into the branches and briefly
+    // removes the keyboard monitor during viewer/overview transitions.
+    ZStack {
       switch store.presentationMode {
       case .viewer:
         ViewerCanvas(store: store, shortcuts: shortcuts)

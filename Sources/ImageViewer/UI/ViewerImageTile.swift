@@ -46,6 +46,14 @@ struct ViewerImageTile: View {
       filenameHeader(frame: loader.presentation?.frame)
         .fixedSize(horizontal: false, vertical: true)
       imageContent
+        .background {
+          if let photoMarkStore, photoMarkStore.imagesPerPage > 1 {
+            ExternalFileDragRegion(store: photoMarkStore, asset: asset,
+              isEnabled: loader.presentation?.request.asset.id == asset.id && !photoMarkStore.frameLayout.isEditing,
+              requiresOption: photoMarkStore.canPan)
+              .accessibilityHidden(true)
+          }
+        }
     }
     .background(ViewerTheme.canvas)
     .overlay {
@@ -76,7 +84,7 @@ struct ViewerImageTile: View {
         prefersHDR: prefersHDR,
         loadingPolicy: .forVisibleItemCount(itemCount),
         awaitsPreviewGeometry: baseScaleMode == .fit && adjustments.isIdentity
-          && ImageFormatRegistry.cameraRAWExtensions.contains(asset.fileExtension)
+          && (itemCount > 4 || ImageFormatRegistry.cameraRAWExtensions.contains(asset.fileExtension))
           && (loader.presentation?.request.asset.id != asset.id
             || loader.presentation?.request.adjustments != adjustments)
       )
@@ -165,6 +173,14 @@ struct ViewerImageTile: View {
           Text((loader.presentation?.request.asset ?? asset).filename)
             .lineLimit(1)
             .truncationMode(.middle)
+            .background {
+              if let photoMarkStore, photoMarkStore.imagesPerPage > 1 {
+                ExternalFileDragRegion(store: photoMarkStore, asset: asset,
+                  isEnabled: loader.presentation?.request.asset.id == asset.id && !photoMarkStore.frameLayout.isEditing)
+                  .accessibilityHidden(true)
+              }
+            }
+            .help(multiFileDragHelp)
         }
 
         Spacer(minLength: 8)
@@ -206,6 +222,13 @@ struct ViewerImageTile: View {
           .viewerPadding(6)
       }
     }
+  }
+
+  private var multiFileDragHelp: String {
+    if let store = photoMarkStore, store.imagesPerPage > 1, store.selectedURLs.contains(asset.id) {
+      return BatchActionsL10n.text("drag.help")
+    }
+    return asset.filename
   }
 
   @ViewBuilder
@@ -318,10 +341,11 @@ struct ViewerImageTile: View {
         let image = await thumbnailPipeline.cachedMemoryPreview(for: request.asset,
           maxPixelSize: 512) else { return nil }
       return RenderedFrame(image: image, frameIndex: 0, frameCount: 1, duration: nil)
-    }, preview: { [thumbnailPipeline, pipeline] request in
+    }, preview: { [thumbnailPipeline, pipeline, itemCount] request in
       if request.adjustments.isIdentity {
         do {
-          let image = try await thumbnailPipeline.browsingThumbnail(for: request.asset)
+          let image = try await thumbnailPipeline.browsingThumbnail(for: request.asset,
+            prefersEmbeddedViewerPreview: itemCount > 1)
           return RenderedFrame(image: image, frameIndex: 0, frameCount: 1, duration: nil)
         } catch is CancellationError {
           throw CancellationError()
@@ -335,7 +359,7 @@ struct ViewerImageTile: View {
     }, render: { [pipeline] request, index in
       try await pipeline.renderFrame(url: request.asset.url, frameIndex: index,
         maxPixelSize: request.maxPixelSize, adjustments: request.adjustments,
-        prefersHDR: request.prefersHDR)
+        prefersHDR: request.prefersHDR, isDenseViewerDetail: request.loadingPolicy == .responsive)
     }, onReady: onPresentationReady)
   }
 }

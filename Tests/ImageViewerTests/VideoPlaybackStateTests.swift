@@ -9,6 +9,38 @@ import Testing
 @Suite("영상 재생 위치와 탐색 수명", .serialized)
 @MainActor
 struct VideoPlaybackStateTests {
+  @Test("영상은 반복 재생하고 반복 해제 또는 슬라이드쇼에서는 끝에서 멈춘다")
+  func repeatRestartsVideoAndKeepsSlideshowCompletion() async throws {
+    let fixture = try await Fixture.make()
+    defer { fixture.remove() }
+    let state = VideoPlaybackState()
+    state.repeatsVideo = true
+    state.player.isMuted = true
+    let monitor = Task { await state.monitor(fixture.asset) }
+    defer { monitor.cancel(); state.stop() }
+    try await waitUntil { state.player.currentItem?.status == .readyToPlay }
+    let item = state.player.currentItem
+    state.play(from: 1.6)
+    try await waitUntil { state.player.currentTime().seconds > 1.75 && state.isPlaying }
+    var reportedPause = false
+    let observation = state.$isPlaying.dropFirst().sink { if !$0 { reportedPause = true } }
+    defer { observation.cancel() }
+    try await waitUntil { (0.04..<0.5).contains(state.player.currentTime().seconds) && state.isPlaying }
+    #expect(!reportedPause && state.completedPlaybackCount == 0)
+    #expect(state.player.currentItem === item && state.player.isMuted)
+
+    state.repeatsVideo = false
+    state.play(from: 1.6)
+    try await waitUntil { state.completedPlaybackCount == 1 }
+    #expect(!state.isPlaying && state.player.rate == 0)
+
+    state.repeatsVideo = true
+    let slideshow = UUID()
+    state.resume(completionID: slideshow)
+    try await waitUntil { state.completedPlaybackCount == 2 }
+    #expect(state.completedSlideshowID == slideshow && state.player.rate == 0)
+  }
+
   @Test("준비 중 취소와 준비 후 수동 정지를 반복해도 모니터가 깨어나고 이전 관찰자가 남지 않는다")
   func eventMonitorCancellationAndManualStop() async throws {
     let fixture = try await Fixture.make()

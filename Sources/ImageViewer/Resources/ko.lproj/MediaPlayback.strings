@@ -37,3 +37,5 @@
 "overview.audio.file" = "음성 파일";
 "overview.video.preview.help" = "재생 버튼 위에 커서를 두면 영상을 소리 없이 미리 재생합니다. 커서를 떼면 멈춥니다.";
 "overview.audio.preview.help" = "재생 버튼 위에 커서를 두면 음성을 소리 있게 미리 듣습니다. 커서를 떼면 멈춥니다.";
+"video.repeat" = "반복 재생";
+"video.repeat.help" = "재생 중인 영상이 끝나면 처음부터 다시 재생합니다.";

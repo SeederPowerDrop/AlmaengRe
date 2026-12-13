@@ -65,3 +65,27 @@
 "preview.lens" = "Objectif";
 "preview.metadataUnavailable" = "Impossible de lire les informations supplémentaires.";
 "preview.path" = "Emplacement du fichier";
+"folder.copy" = "Copier le dossier";
+"folder.cut" = "Couper le dossier";
+"folder.paste" = "Coller dans ce dossier";
+"folder.copy.help" = "Faites un clic droit sur le dossier de destination pour coller.";
+"folder.cut.help" = "Le dossier coupé sera déplacé lors du collage.";
+"folder.working" = "Traitement du dossier…";
+"folder.trash.title" = "Placer le dossier dans la corbeille";
+"folder.trash.message" = "Placer « %@ » et tous ses fichiers et sous-dossiers dans la corbeille ?";
+"folder.error.title" = "Impossible de terminer l’opération";
+"folder.error.source" = "Choisissez un dossier à gérer.";
+"folder.error.sourceChanged" = "Le dossier sélectionné a changé. Sélectionnez-le à nouveau.";
+"folder.error.insideSource" = "Un dossier ne peut pas être collé dans lui-même ni dans un de ses sous-dossiers.";
+"folder.error.copyKept" = "Le dossier a été copié, mais l’original n’a pas pu être déplacé. Copie : %@\n%@";
+
+"drop.operation" = "Opération";
+"drop.details" = "Détails";
+"drop.prefix" = "Préfixe du nom";
+"drop.suffix" = "Suffixe du nom";
+"drop.format" = "Format de l’image";
+"drop.keepFormat" = "Conserver le format d’origine";
+"drop.convertCopy" = "Convertir et copier";
+"drop.conversionHint" = "Convertissez les images fixes au format choisi et enregistrez des copies.";
+"drop.extensionMismatch" = "Utilisez une extension du même format. Pour changer de format d’image, choisissez Convertir et copier.";
+"drop.conversionUnavailable" = "La conversion de format est disponible lors de la copie d’images fixes.";

@@ -35,10 +35,10 @@ struct InlineMediaViewer: View {
         },
         onDisplayedAssetChange: onDisplayedAssetChange,
         gridPlayback: playback, tracksSinglePlayback: true, onSelect: onSelect,
-        usesCompactPlaybackControls: geometry.size.height < 220)
+        usesCompactPlaybackControls: geometry.size.height < 220, repeatsVideo: store.repeatsVideoPlayback)
       if geometry.size.height >= 220 {
         SingleMediaPlaybackControls(state: playback, asset: asset,
-        autoplay: $store.automaticallyPlaysSingleMedia,
+        autoplay: $store.automaticallyPlaysSingleMedia, repeatsVideo: $store.repeatsVideoPlayback,
         isEnabled: allowsPlayback, onSoundInteraction: onSelect)
       }
     }

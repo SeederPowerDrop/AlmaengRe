@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 폴더 목록과 사진 목록을 같은 탐색 열에서 사용합니다. 펼치기는 탐색만,
 /// 이름 선택은 현재 뷰어(비교 중에는 선택한 A/B 칸)의 폴더를 바꿉니다.
@@ -7,6 +8,7 @@ struct FolderTreeView: View {
   @ObservedObject var store: AppStore
   @ObservedObject var comparison: FolderComparisonStore
   @ObservedObject var tree: FolderTreeStore
+  @State private var folderToTrash: FolderOperationSource?
 
   private var selectedFolder: URL? {
     let folder = store.presentationMode == .folderComparison
@@ -51,8 +53,7 @@ struct FolderTreeView: View {
         }
       }
       Divider()
-      Text(L10n.text(locked ? "잠긴 칸은 폴더를 바꿀 수 없습니다."
-        : "폴더 이름을 누르면 해당 폴더의 사진을 엽니다."))
+      footer
         .font(ViewerUIMetrics.font(size: 10))
         .foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
@@ -60,6 +61,32 @@ struct FolderTreeView: View {
         .viewerPadding(.horizontal, 12).viewerPadding(.vertical, 8)
     }
     .background(ViewerTheme.sidebar)
+    .environment(\.layoutDirection, L10n.languageIdentifier == "ar" ? .rightToLeft : .leftToRight)
+    .alert(FileOperationsL10n.text("folder.trash.title"), isPresented: Binding(
+      get: { folderToTrash != nil },
+      set: { if !$0 { folderToTrash = nil } }
+    ), presenting: folderToTrash) { source in
+      Button(FileOperationsL10n.text("trash.apply"), role: .destructive) {
+        Task { await store.trashFolder(source) }
+      }
+      Button(FileOperationsL10n.text("action.cancel"), role: .cancel) {}
+    } message: { source in
+      Text(FileOperationsL10n.format("folder.trash.message", folderName(source.url)))
+    }
+  }
+
+  @ViewBuilder private var footer: some View {
+    if store.isManagingFolders {
+      HStack(spacing: 6) {
+        ProgressView().controlSize(.mini)
+        Text(FileOperationsL10n.text("folder.working"))
+      }
+    } else if let transfer = store.folderTransfer {
+      Text(FileOperationsL10n.text(transfer.movesOriginal ? "folder.cut.help" : "folder.copy.help"))
+    } else {
+      Text(L10n.text(locked ? "잠긴 칸은 폴더를 바꿀 수 없습니다."
+        : "폴더 이름을 누르면 해당 폴더의 사진을 엽니다."))
+    }
   }
 
   private var header: some View {
@@ -151,6 +178,8 @@ struct FolderTreeView: View {
             }
             .viewerPadding(.horizontal, 12)
             .help(favorite.location.url.path)
+            .modifier(FolderFileDropTarget(store: store, folder: favorite.location.url))
+            .contextMenu { folderActions(favorite.location.url) }
           }
         }
       }
@@ -164,7 +193,7 @@ struct FolderTreeView: View {
     VStack(alignment: .leading, spacing: 3) {
       HStack(spacing: 2) {
         Button { Task { await tree.toggleExpansion(row.url) } } label: {
-          Image(systemName: row.isExpanded ? "chevron.down" : "chevron.right")
+          Image(systemName: row.isExpanded ? "chevron.down" : "chevron.forward")
             .font(ViewerUIMetrics.font(size: 9, weight: .semibold))
             .foregroundStyle(.secondary)
             .opacity(row.canExpand ? 1 : 0)
@@ -199,7 +228,10 @@ struct FolderTreeView: View {
       .background(selectedFolder == row.url ? ViewerTheme.selection : Color.clear,
         in: RoundedRectangle(cornerRadius: 5))
       .help(row.url.path)
+      .modifier(FolderFileDropTarget(store: store, folder: row.url))
       .contextMenu {
+        folderActions(row.url)
+        Divider()
         Button(store.isFavoriteFolder(row.url) ? "즐겨찾는 폴더에서 해제" : "즐겨찾는 폴더에 고정") {
           store.toggleFavoriteFolder(row.url)
         }
@@ -218,6 +250,22 @@ struct FolderTreeView: View {
     .viewerPadding(.horizontal, 4)
   }
 
+  @ViewBuilder private func folderActions(_ url: URL) -> some View {
+    Button(L10n.text("Finder에서 보기")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+    Divider()
+    Button(FileOperationsL10n.text("folder.copy")) { store.stageFolder(url, moving: false) }
+      .disabled(!store.canManageFolders || url.path == "/")
+    Button(FileOperationsL10n.text("folder.cut")) { store.stageFolder(url, moving: true) }
+      .disabled(!store.canManageFolders || url.path == "/")
+    Button(FileOperationsL10n.text("folder.paste")) { Task { await store.pasteFolder(into: url) } }
+      .disabled(!store.canManageFolders || store.folderTransfer?.canPaste(into: url) != true)
+    Divider()
+    Button(FileOperationsL10n.text("trash.menu"), role: .destructive) {
+      folderToTrash = store.folderOperationSource(url)
+    }
+    .disabled(!store.canManageFolders || url.path == "/")
+  }
+
   private func folderName(_ url: URL) -> String {
     url.path == "/" ? "/" : url.lastPathComponent
   }
@@ -232,5 +280,42 @@ struct FolderTreeView: View {
     if panel.runModal() == .OK, let folder = panel.url {
       Task { await tree.setRoot(folder) }
     }
+  }
+}
+
+private struct FolderFileDropTarget: ViewModifier {
+  let store: AppStore
+  let folder: URL
+  @State private var targeted = false
+
+  func body(content: Content) -> some View {
+    content
+      .background {
+        if targeted {
+          RoundedRectangle(cornerRadius: 5).fill(ViewerTheme.selection)
+            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(ViewerTheme.accent) }
+        }
+      }
+      .onDrop(of: [.fileURL], delegate: FolderFileDropDelegate(store: store, folder: folder, targeted: $targeted))
+  }
+}
+
+@MainActor private struct FolderFileDropDelegate: DropDelegate {
+  let store: AppStore
+  let folder: URL
+  @Binding var targeted: Bool
+
+  func validateDrop(info: DropInfo) -> Bool {
+    store.canPresentFolderDrop && ExternalFileDragSource.shared.assetsDragged(from: store) != nil
+  }
+
+  func dropEntered(info: DropInfo) { targeted = validateDrop(info: info) }
+  func dropExited(info: DropInfo) { targeted = false }
+  func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .copy) }
+
+  func performDrop(info: DropInfo) -> Bool {
+    targeted = false
+    guard let assets = ExternalFileDragSource.shared.assetsDragged(from: store) else { return false }
+    return store.presentFolderDrop(assets: assets, into: folder)
   }
 }

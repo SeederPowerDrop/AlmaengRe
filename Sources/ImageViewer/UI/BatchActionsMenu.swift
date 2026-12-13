@@ -198,8 +198,7 @@ struct BatchAssetContextMenu: View {
 
   var body: some View {
     Button {
-      guard store.prepareBatchContextSelection(url: url) else { return }
-      store.presentSelectionClassification()
+      store.prepareBatchContextSelection(url: url) { $0.presentSelectionClassification() }
     } label: {
       Label(BatchActionsL10n.text("classify.menu"), systemImage: "tag")
     }
@@ -209,24 +208,21 @@ struct BatchAssetContextMenu: View {
     Divider()
 
     Button {
-      guard store.prepareBatchContextSelection(url: url) else { return }
-      store.presentBatchRename()
+      store.prepareBatchContextSelection(url: url) { $0.presentBatchRename() }
     } label: {
       Label(L10n.text("이름 일괄 변경…"), systemImage: "pencil.line")
     }
     .disabled(!store.canStartBatchOperation(urls: [url]) || isReadOnlySelection)
 
     Button {
-      guard store.prepareBatchContextSelection(url: url) else { return }
-      store.presentBatchExport()
+      store.prepareBatchContextSelection(url: url) { $0.presentBatchExport() }
     } label: {
       Label(BatchActionsL10n.text("export.menu"), systemImage: "photo.on.rectangle.angled")
     }
     .disabled(!store.canExportBatchImages(urls: store.selectedURLs.contains(url) ? store.selectedURLs : [url]))
 
     Button {
-      guard store.prepareBatchContextSelection(url: url) else { return }
-      store.presentWatermark()
+      store.prepareBatchContextSelection(url: url) { $0.presentWatermark() }
     } label: {
       Label(WatermarkL10n.text("menu"), systemImage: "signature")
     }.disabled(!store.canExportBatchImages(urls: store.selectedURLs.contains(url) ? store.selectedURLs : [url]))
@@ -236,8 +232,7 @@ struct BatchAssetContextMenu: View {
     }
 
     Button {
-      guard store.prepareBatchContextSelection(url: url) else { return }
-      store.shareSelectedFiles()
+      store.prepareBatchContextSelection(url: url) { $0.shareSelectedFiles() }
     } label: {
       Label(BatchActionsL10n.text("share.menu"), systemImage: "square.and.arrow.up")
     }
@@ -275,8 +270,11 @@ struct FileOperationMenuItems: View {
 
   private func action(_ operation: BatchFileOperation, key: String, symbol: String) -> some View {
     Button(role: operation == .trash ? .destructive : nil) {
-      if let contextURL, !store.prepareBatchContextSelection(url: contextURL) { return }
-      store.presentFileOperation(operation)
+      if let contextURL {
+        store.prepareBatchContextSelection(url: contextURL) { $0.presentFileOperation(operation) }
+      } else {
+        store.presentFileOperation(operation)
+      }
     } label: {
       Label(FileOperationsL10n.text(key), systemImage: symbol)
     }

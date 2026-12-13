@@ -281,6 +281,9 @@ struct InspectorView: View {
       Divider()
       AdvancedEditingControls(store: store)
       Divider()
+      Button { store.presentEditedImageSave() } label: {
+        Label(L10n.text("저장"), systemImage: "square.and.arrow.down")
+      }.buttonStyle(.borderedProminent).disabled(!store.canSaveEditedImage)
       exportControls
     }
   }
@@ -303,6 +306,7 @@ struct InspectorView: View {
           .buttonStyle(.borderless)
       }
 
+      ImageEditHistoryControls(store: store)
       Text("빛").font(ViewerUIMetrics.font(.caption).weight(.semibold)).foregroundStyle(.secondary)
         .viewerPadding(.top, 3)
       adjustmentSlider(title: "노출", value: adjustmentBinding(\.exposure), range: -4...4, suffix: " EV")
@@ -491,7 +495,7 @@ struct InspectorView: View {
           .font(ViewerUIMetrics.font(.caption).monospacedDigit())
           .foregroundStyle(.secondary)
       }
-      Slider(value: value, in: range)
+      Slider(value: value, in: range, onEditingChanged: store.setAdjustmentGesture)
         .accessibilityLabel(L10n.text(title))
     }
   }

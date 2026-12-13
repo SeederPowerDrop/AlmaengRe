@@ -54,6 +54,52 @@ struct LibrarySessionTests {
     #expect(store.selectedAssets.map(\.filename) == ["02.png"])
   }
 
+  @Test("역정렬과 빈 필터 왕복·재실행은 디스크와 압축파일의 논리 초점을 유지한다",
+    arguments: [false, true])
+  func focusSurvivesReverseAndHiddenSession(archive: Bool) async throws {
+    let fixture = try makeFixture()
+    defer { try? FileManager.default.removeItem(at: fixture) }
+    let source: URL
+    if archive {
+      source = fixture.appendingPathComponent("photos.zip")
+      try #require(Data(base64Encoded: zipFixture)).write(to: source)
+    } else {
+      source = try album(fixture, name: "photos", files: (1...128).map { "photo\($0).png" })
+    }
+    let defaults = makeDefaults()
+    let store = makeStore(defaults)
+    store.open(urls: [source])
+    try await wait { !store.isLoading }
+    store.select(index: 0)
+    let focused = try #require(store.currentAsset)
+    let selected = store.selectedURLs
+    store.zoom = 3
+    store.panOffset = CGSize(width: 25, height: -40)
+    store.libraryQuery.sort = .nameDescending
+    try await wait { !store.isFiltering }
+    #expect(store.currentAsset?.url == focused.url)
+    #expect(store.currentIndex == store.assets.count - 1)
+    #expect(store.selectedURLs == selected)
+    #expect(store.zoom == 3 && store.panOffset == CGSize(width: 25, height: -40))
+
+    store.libraryQuery.searchText = "no_match_hidden_focus_zzzz"
+    try await wait { !store.isFiltering }
+    #expect(store.assets.isEmpty)
+    store.saveSessionNow()
+    let restored = makeStore(defaults)
+    await restored.restoreLastSession()
+    #expect(restored.assets.isEmpty)
+    for candidate in [store, restored] {
+      candidate.resetLibraryQuery()
+      try await wait { !candidate.isFiltering }
+      #expect(candidate.currentAsset?.sessionID == focused.sessionID)
+      candidate.libraryQuery.sort = .nameDescending
+      try await wait { !candidate.isFiltering }
+      #expect(candidate.currentAsset?.sessionID == focused.sessionID)
+      #expect(candidate.currentIndex == candidate.assets.count - 1)
+    }
+  }
+
   @Test("마지막 보기는 명시적 복원에서만 폴더·선택·모드·검색·확대를 복원한다")
   func restoresSessionExplicitly() async throws {
     let fixture = try makeFixture()
@@ -80,6 +126,71 @@ struct LibrarySessionTests {
     #expect(restored.presentationMode == .overview && restored.libraryQuery.sort == .nameDescending)
     #expect(restored.zoom == 2.5 && restored.panOffset == CGSize(width: 17, height: -8))
     #expect(restored.baseScaleMode == .actualPixels)
+  }
+
+  @Test("시작 시 이전 폴더 복원은 기본값에서 꺼져 있고, 켜면 저장한 사진과 보기를 연다")
+  func optionalLaunchRestore() async throws {
+    let fixture = try makeFixture()
+    defer { try? FileManager.default.removeItem(at: fixture) }
+    let folder = try album(fixture, name: "previous", files: ["01.png", "02.png"])
+    let defaults = makeDefaults()
+    let original = makeStore(defaults)
+    original.open(urls: [folder])
+    try await wait { !original.isLoading }
+    original.select(index: 1)
+    original.presentationMode = .overview
+    original.saveSessionNow()
+
+    let home = makeStore(defaults)
+    #expect(!home.restoresWorkspaceOnLaunch)
+    await home.restoreWorkspaceOnLaunch()
+    #expect(home.showsHome && home.canResumeWorkspace)
+    home.restoresWorkspaceOnLaunch = true
+    await home.restoreWorkspaceOnLaunch()
+    #expect(home.showsHome)
+
+    let reopened = makeStore(defaults)
+    #expect(reopened.restoresWorkspaceOnLaunch && reopened.showsHome)
+    await reopened.restoreWorkspaceOnLaunch()
+    #expect(!reopened.showsHome && reopened.currentAsset?.filename == "02.png")
+    #expect(reopened.presentationMode == .overview)
+    #expect(reopened.currentFolderURL?.standardizedFileURL == folder.standardizedFileURL)
+
+    reopened.restoresWorkspaceOnLaunch = false
+    let disabled = makeStore(defaults)
+    await disabled.restoreWorkspaceOnLaunch()
+    #expect(disabled.showsHome && disabled.canResumeWorkspace)
+  }
+
+  @Test("Finder에서 지정한 폴더가 자동 복원보다 우선하고, 이전 폴더가 없으면 홈에서 시작한다")
+  func launchWithExplicitOrMissingFolder() async throws {
+    let fixture = try makeFixture()
+    defer { try? FileManager.default.removeItem(at: fixture) }
+    let previous = try album(fixture, name: "previous", files: ["01.png"])
+    let explicit = try album(fixture, name: "explicit", files: ["02.png"])
+    let defaults = makeDefaults()
+    let original = makeStore(defaults)
+    original.restoresWorkspaceOnLaunch = true
+    original.open(urls: [previous])
+    try await wait { !original.isLoading }
+    original.saveSessionNow()
+
+    let fromFinder = makeStore(defaults)
+    #expect(fromFinder.openExternally(urls: [explicit]))
+    await fromFinder.restoreWorkspaceOnLaunch()
+    try await wait { !fromFinder.isLoading }
+    #expect(fromFinder.currentAsset?.filename == "02.png" && !fromFinder.showsHome)
+
+    // Finder's successful open can autosave its new folder into the shared
+    // defaults. Give the missing-folder case its own saved session.
+    let missingDefaults = makeDefaults()
+    ViewerSessionPersistence(defaults: missingDefaults).save(
+      ViewerSession(sources: [SessionLocation(url: previous)], selectedID: nil))
+    try FileManager.default.removeItem(at: previous)
+    let missing = makeStore(missingDefaults)
+    missing.restoresWorkspaceOnLaunch = true
+    await missing.restoreWorkspaceOnLaunch()
+    #expect(missing.showsHome && missing.currentFolderURL == nil && missing.alert != nil)
   }
 
   @Test("가로·세로 맞춤과 위치는 단일 보기 재개에서 유지된다", arguments: [BaseScaleMode.fitWidth, .fitHeight])

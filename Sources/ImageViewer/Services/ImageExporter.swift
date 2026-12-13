@@ -55,6 +55,22 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
     }
   }
 
+  static func overwriteFormat(for url: URL) -> ExportFormat? {
+    guard FileManager.default.isWritableFile(atPath: url.path),
+      let extType = UTType(filenameExtension: url.pathExtension),
+      let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+      CGImageSourceGetCount(source) == 1, let actual = CGImageSourceGetType(source),
+      let format = available.first(where: { $0.typeIdentifier == actual as String }),
+      extType.conforms(to: UTType(format.typeIdentifier) ?? .image)
+    else { return nil }
+    // A single rendered frame cannot reconstruct a camera's auxiliary planes.
+    for auxiliary in [kCGImageAuxiliaryDataTypeHDRGainMap, kCGImageAuxiliaryDataTypeDepth,
+                      kCGImageAuxiliaryDataTypeDisparity, kCGImageAuxiliaryDataTypePortraitEffectsMatte] {
+      if CGImageSourceCopyAuxiliaryDataInfoAtIndex(source, 0, auxiliary) != nil { return nil }
+    }
+    return format
+  }
+
   static var available: [ExportFormat] {
     allCases.filter { ImageFormatRegistry.writableTypeIdentifiers.contains($0.typeIdentifier) }
   }
@@ -178,6 +194,37 @@ actor ImageExporter {
     CGImageDestinationAddImage(destination, outputImage, properties as CFDictionary)
     guard CGImageDestinationFinalize(destination) else {
       throw ImageExportError.finalizationFailed
+    }
+  }
+
+  /// Finish encoding on the destination volume before publishing a single edited image.
+  func saveEdited(_ asset: ImageAsset, to target: URL, format: ExportFormat, quality: Double,
+    adjustments: ImageAdjustments, replacingOriginal: Bool, sourceVersion: BatchFileOperationSourceSnapshot?) async throws {
+    let files = FileManager.default
+    let existing = files.fileExists(atPath: target.path) ? try BatchFileOperationSourceSnapshot.capture(target) : nil
+    if replacingOriginal {
+      guard !asset.isReadOnly, asset.url.standardizedFileURL == target.standardizedFileURL,
+        sourceVersion != nil, existing == sourceVersion, ExportFormat.overwriteFormat(for: asset.url) == format
+      else { throw CocoaError(.fileWriteFileExists) }
+    } else if refersToSameFile(asset.url, target) { throw ImageExportError.sourceOverwrite }
+
+    let directory = try files.url(for: .itemReplacementDirectory, in: .userDomainMask,
+      appropriateFor: target, create: true)
+    defer { try? files.removeItem(at: directory) }
+    let staged = directory.appendingPathComponent("edited." + format.fileExtension)
+    try await export(sourceURL: asset.url, destinationURL: staged, format: format, quality: quality,
+      adjustments: adjustments)
+    try Task.checkCancellation()
+    if let sourceVersion, (try? BatchFileOperationSourceSnapshot.capture(asset.url)) != sourceVersion {
+      throw CocoaError(.fileWriteFileExists)
+    }
+    if let existing {
+      guard (try? BatchFileOperationSourceSnapshot.capture(target)) == existing else {
+        throw CocoaError(.fileWriteFileExists)
+      }
+      _ = try files.replaceItemAt(target, withItemAt: staged)
+    } else {
+      try files.moveItem(at: staged, to: target)
     }
   }
 

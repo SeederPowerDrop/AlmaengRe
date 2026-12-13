@@ -28,9 +28,32 @@ final class RecentPhotoStore: ObservableObject {
   /// Preserve the flat read API for thumbnail requests and explicit photo opening.
   var items: [RecentPhoto] { Self.sortedPhotos(folders.flatMap(\.photos)) }
   private let defaults: UserDefaults
+  private let fileReads: LibraryFileReadExecutor
+  private struct BookmarkWork: Sendable {
+    let token: UUID
+    let photo: RecentPhoto
+    let task: Task<Void, Never>
+  }
+  private var bookmarkTasks: [String: BookmarkWork] = [:]
+  private var lastPageVisit: ContinuousClock.Instant?
 
-  init(defaults: UserDefaults = .standard) {
+  /// History itself is saved immediately. Only the optional bookmark and
+  /// preview work waits until the most recent multi-photo page settles.
+  func waitForPagePause(_ delay: Duration) async throws {
+    guard delay > .zero else { return }
+    while let visit = lastPageVisit {
+      try Task.checkCancellation()
+      let deadline = visit + delay
+      if deadline <= .now { return }
+      try await Task.sleep(until: deadline, clock: .continuous)
+    }
+  }
+
+  deinit { for work in bookmarkTasks.values { work.task.cancel() } }
+
+  init(defaults: UserDefaults = .standard, fileReads: LibraryFileReadExecutor = .shared) {
     self.defaults = defaults
+    self.fileReads = fileReads
     if let data = defaults.data(forKey: Self.defaultsKey) {
       let saved = (try? JSONDecoder().decode([RecentFolder].self, from: data)) ?? []
       folders = Self.normalized(saved)
@@ -55,18 +78,28 @@ final class RecentPhotoStore: ObservableObject {
       photos: previous?.isArchive == isArchive ? previous?.photos ?? [] : [])
     folders = [folder] + folders.filter { $0.id != folder.id }.prefix(Self.maximumFolderCount - 1)
     persist()
+    pruneBookmarkTasks()
   }
 
-  func record(_ asset: ImageAsset, at date: Date = Date()) {
-    guard !asset.isPlaybackMedia, !MediaFormatRegistry.isPlaybackMedia(URL(fileURLWithPath: asset.filename)),
+  func record(_ asset: ImageAsset, at date: Date = Date(), deferringFileAccess: Bool = false,
+    enrichmentDelay: Duration = .zero) {
+    guard !asset.isPlaybackMedia, !MediaFormatRegistry.isPlaybackMedia(URL(fileURLWithPath: asset.filename, isDirectory: false)),
       (asset.archiveOrigin?.archiveURL ?? asset.url).isFileURL else { return }
-    let previous = items.first { $0.id == asset.sessionID }
+    if deferringFileAccess && enrichmentDelay > .zero { lastPageVisit = .now }
+    let id = asset.sessionID
+    let previous = items.first { $0.id == id }
     let thumbnail = previous.flatMap { $0.hasSameVersion(as: asset) ? $0.thumbnailData : nil }
-    let photo = RecentPhoto(asset: asset, lastViewed: date, thumbnailData: thumbnail)
     let collectionURL = (asset.archiveOrigin?.archiveURL ?? asset.url.deletingLastPathComponent())
       .standardizedFileURL
     let existingIndex = folders.firstIndex { $0.id == collectionURL.absoluteString }
     let existing = existingIndex.map { folders[$0] }
+    let location: SessionLocation?
+    if deferringFileAccess {
+      location = previous.flatMap { $0.hasSameVersion(as: asset) ? $0.location : nil }
+        ?? SessionLocation(url: asset.archiveOrigin?.archiveURL ?? asset.url, bookmark: nil)
+    } else { location = nil }
+    let photo = RecentPhoto(asset: asset, lastViewed: date, thumbnailData: thumbnail,
+      location: location, collectionLocation: existing?.location)
     let photos = Array(Self.sortedPhotos([photo] + (existing?.photos ?? []).filter { $0.id != photo.id })
       .prefix(Self.maximumPhotosPerFolder))
     let folder = RecentFolder(location: existing?.location ?? SessionLocation(url: collectionURL),
@@ -81,6 +114,60 @@ final class RecentPhotoStore: ObservableObject {
       folders = [folder] + folders.prefix(Self.maximumFolderCount - 1)
     }
     persist()
+    pruneBookmarkTasks()
+    if deferringFileAccess, photo.location.bookmark == nil,
+      folders.contains(where: { $0.photos.contains(where: { $0.id == photo.id }) }) {
+      prepareBookmark(for: photo, delay: enrichmentDelay)
+    }
+  }
+
+  private func prepareBookmark(for photo: RecentPhoto, delay: Duration) {
+    if let pending = bookmarkTasks[photo.id],
+      pending.photo.location.url == photo.location.url,
+      pending.photo.modificationDate == photo.modificationDate,
+      pending.photo.byteCount == photo.byteCount { return }
+    bookmarkTasks.removeValue(forKey: photo.id)?.task.cancel()
+    let token = UUID(), fileReads = fileReads
+    let task = Task { [weak self] in
+      defer {
+        if self?.bookmarkTasks[photo.id]?.token == token { self?.bookmarkTasks.removeValue(forKey: photo.id) }
+      }
+      do {
+        // Record the visit immediately, but let a fast page turn evict
+        // transient entries before opening their files for bookmark creation.
+        try await self?.waitForPagePause(delay)
+        try Task.checkCancellation()
+        let location = try await fileReads.value(urls: [photo.location.url], priority: .prefetch) {
+          let access = (try? photo.collectionLocation?.resolve()).map { ImageLibraryAccess([$0]) }
+          defer { withExtendedLifetime(access) {} }
+          return SessionLocation(url: photo.location.url)
+        }
+        try Task.checkCancellation()
+        guard let self, bookmarkTasks[photo.id]?.token == token, location.bookmark != nil,
+          let folder = folders.firstIndex(where: { $0.photos.contains(where: { $0.id == photo.id }) }),
+          let index = folders[folder].photos.firstIndex(where: { $0.id == photo.id }),
+          folders[folder].photos[index].location.url == photo.location.url,
+          folders[folder].photos[index].modificationDate == photo.modificationDate,
+          folders[folder].photos[index].byteCount == photo.byteCount else { return }
+        var updated = folders
+        updated[folder].photos[index].location = location
+        folders = updated
+        persist()
+      } catch { /* Persisted collection access remains usable if individual bookmarking fails. */ }
+    }
+    bookmarkTasks[photo.id] = BookmarkWork(token: token, photo: photo, task: task)
+  }
+
+  private func pruneBookmarkTasks() {
+    let retained = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    for (id, work) in bookmarkTasks {
+      guard let photo = retained[id], photo.location.bookmark == nil,
+        photo.location.url == work.photo.location.url,
+        photo.modificationDate == work.photo.modificationDate, photo.byteCount == work.photo.byteCount else {
+        bookmarkTasks.removeValue(forKey: id)?.task.cancel()
+        continue
+      }
+    }
   }
 
   /// An asynchronous thumbnail cannot restore a removed photo/folder. A captured
@@ -94,6 +181,7 @@ final class RecentPhotoStore: ObservableObject {
     updated[folderIndex].photos[photoIndex].thumbnailData = data
     folders = updated
     persist()
+    pruneBookmarkTasks()
   }
 
   func remove(id: String) {
@@ -102,15 +190,35 @@ final class RecentPhotoStore: ObservableObject {
     for index in updated.indices { updated[index].photos.removeAll { $0.id == id } }
     folders = updated
     persist()
+    pruneBookmarkTasks()
   }
 
   func removeFolder(id: String) {
     guard folders.contains(where: { $0.id == id }) else { return }
     folders.removeAll { $0.id == id }
     persist()
+    pruneBookmarkTasks()
+  }
+
+  func reconcileFolderChange(_ change: FolderLocationChange) -> Bool {
+    guard folders.contains(where: { change.affects($0.location.url) }) else { return false }
+    folders = Self.normalized(folders.compactMap { folder in
+      guard change.affects(folder.location.url) else { return folder }
+      guard let location = change.updatedLocation(folder.location) else { return nil }
+      let photos = folder.photos.compactMap { photo in
+        change.updatedLocation(photo.location).map { RecentPhoto(relocating: photo, to: $0, collectionLocation: location) }
+      }
+      return RecentFolder(location: location, lastOpened: folder.lastOpened,
+        isArchive: folder.isArchive, photos: photos)
+    })
+    persist()
+    pruneBookmarkTasks()
+    return true
   }
 
   func clear() {
+    for work in bookmarkTasks.values { work.task.cancel() }
+    bookmarkTasks.removeAll()
     folders = []
     defaults.removeObject(forKey: Self.defaultsKey)
     defaults.removeObject(forKey: Self.legacyDefaultsKey)

@@ -12,18 +12,20 @@ struct BatchFileOperationEntry: Identifiable, Sendable {
   let destinationURL: URL?
   let sourceSnapshot: BatchFileOperationSourceSnapshot
   let displayName: String
+  let preferredDestinationName: String?
   /// Captured while the committed destination is still accessible. A later
   /// removable-volume failure must not lose the completed file's classifications.
   let destinationAsset: ImageAsset?
   let destinationReference: PhotoMarkFileReference?
 
   init(sourceURL: URL, destinationURL: URL?, sourceSnapshot: BatchFileOperationSourceSnapshot,
-    displayName: String, destinationAsset: ImageAsset? = nil,
+    displayName: String, preferredDestinationName: String? = nil, destinationAsset: ImageAsset? = nil,
     destinationReference: PhotoMarkFileReference? = nil) {
     self.sourceURL = sourceURL
     self.destinationURL = destinationURL
     self.sourceSnapshot = sourceSnapshot
     self.displayName = displayName
+    self.preferredDestinationName = preferredDestinationName
     self.destinationAsset = destinationAsset
     self.destinationReference = destinationReference
   }
@@ -31,7 +33,7 @@ struct BatchFileOperationEntry: Identifiable, Sendable {
   func completing(at destinationURL: URL?, asset: ImageAsset? = nil,
     reference: PhotoMarkFileReference? = nil) -> Self {
     Self(sourceURL: sourceURL, destinationURL: destinationURL,
-      sourceSnapshot: sourceSnapshot, displayName: displayName,
+      sourceSnapshot: sourceSnapshot, displayName: displayName, preferredDestinationName: preferredDestinationName,
       destinationAsset: asset, destinationReference: reference)
   }
 }
@@ -43,6 +45,49 @@ struct BatchFileOperationPlan: Sendable {
   let destinationSnapshot: BatchFileOperationDirectorySnapshot?
   // Archive extraction must remain alive while the picker, preview or operation is open.
   let retainedAssets: [ImageAsset]
+  var conversion: ExportFormat? = nil
+}
+
+struct BatchTransferOptions: Hashable, Sendable {
+  var newName = ""
+  var prefix = ""
+  var suffix = ""
+  var extensionMode = BatchRenameOptions.ExtensionMode.keep
+  var customExtension = ""
+  var conversion: ExportFormat?
+
+  func filename(for asset: ImageAsset) throws -> String {
+    if self == Self() { return asset.filename }
+    let original = asset.filename as NSString
+    let basename = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+    let stem = prefix + (basename.isEmpty ? original.deletingPathExtension : basename) + suffix
+    let ext: String
+    if let conversion { ext = conversion.fileExtension }
+    else {
+      switch extensionMode {
+      case .keep: ext = original.pathExtension
+      case .lowercase: ext = original.pathExtension.lowercased()
+      case .uppercase: ext = original.pathExtension.uppercased()
+      case .custom:
+        var custom = customExtension.trimmingCharacters(in: .whitespacesAndNewlines)
+        if custom.hasPrefix(".") { custom.removeFirst() }
+        guard !custom.isEmpty, custom.unicodeScalars.allSatisfy({
+          $0.isASCII && CharacterSet.alphanumerics.contains($0)
+        }) else {
+          throw BatchFileOperationError.invalidPlan(L10n.text("확장자는 영문자와 숫자로 입력해 주세요."))
+        }
+        guard BatchRenamePlanner.extensionsAreEquivalent(original.pathExtension, custom) else {
+          throw BatchFileOperationError.invalidPlan(FileOperationsL10n.text("drop.extensionMismatch"))
+        }
+        ext = custom
+      }
+    }
+    let filename = stem + (ext.isEmpty ? "" : "." + ext)
+    if let issue = BatchRenamePlanner.filenameIssue(filename) {
+      throw BatchFileOperationError.invalidPlan(issue)
+    }
+    return filename
+  }
 }
 
 struct BatchFileOperationFailure: Identifiable, Sendable {
@@ -89,8 +134,8 @@ struct BatchFileOperationDirectorySnapshot: Equatable, Sendable {
   let device: Int32
   let inode: UInt64
 
-  static func capture(_ url: URL) throws -> Self {
-    let info = try BatchFileOperationPlanner.fileInfo(url)
+  static func capture(_ url: URL, followingSymlinks: Bool = false) throws -> Self {
+    let info = try BatchFileOperationPlanner.fileInfo(url, followingSymlinks: followingSymlinks)
     guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR) else {
       throw BatchFileOperationError.invalidPlan(FileOperationsL10n.text("error.destinationFolder"))
     }
@@ -100,13 +145,17 @@ struct BatchFileOperationDirectorySnapshot: Equatable, Sendable {
 
 enum BatchFileOperationPlanner {
   static func plan(assets: [ImageAsset], operation: BatchFileOperation,
-    destinationFolder: URL? = nil) throws -> BatchFileOperationPlan {
+    destinationFolder: URL? = nil, options: BatchTransferOptions = .init()) throws -> BatchFileOperationPlan {
     try Task.checkCancellation()
     guard !assets.isEmpty else {
       throw BatchFileOperationError.invalidPlan(FileOperationsL10n.text("error.emptySelection"))
     }
     guard operation == .copy || !assets.contains(where: \.isReadOnly) else {
       throw BatchFileOperationError.invalidPlan(FileOperationsL10n.text("error.archiveReadOnly"))
+    }
+    if let conversion = options.conversion,
+      operation != .copy || !ExportFormat.available.contains(conversion) || assets.contains(where: \.isPlaybackMedia) {
+      throw BatchFileOperationError.invalidPlan(FileOperationsL10n.text("drop.conversionUnavailable"))
     }
     let destination: URL?
     let destinationSnapshot: BatchFileOperationDirectorySnapshot?
@@ -125,6 +174,7 @@ enum BatchFileOperationPlanner {
       try Task.checkCancellation()
     }
     var seen = Set<URL>()
+    var nextSuffixes: [String: Int] = [:]
     var entries: [BatchFileOperationEntry] = []
     for asset in assets {
       try Task.checkCancellation()
@@ -143,21 +193,29 @@ enum BatchFileOperationPlanner {
         try BatchFileOperationDirectorySnapshot.capture(source.deletingLastPathComponent()) == destinationSnapshot {
         throw BatchFileOperationError.invalidPlan(FileOperationsL10n.text("error.sameFolder"))
       }
-      let target = destination.map {
-        let name = availableName(asset.filename, occupiedNames: &occupiedNames)
-        return $0.appendingPathComponent(name)
+      let preferredName = try destination.map { _ in try options.filename(for: asset) }
+      let target = destination.flatMap { folder in
+        preferredName.map { name in
+          let key = nameKey(name)
+          let available = availableName(name, occupiedNames: &occupiedNames, nextSuffix: &nextSuffixes[key, default: 2])
+          return folder.appendingPathComponent(available)
+        }
       }
       entries.append(BatchFileOperationEntry(sourceURL: source, destinationURL: target,
-        sourceSnapshot: snapshot, displayName: asset.filename))
+        sourceSnapshot: snapshot, displayName: asset.filename, preferredDestinationName: preferredName))
     }
     return BatchFileOperationPlan(operation: operation, entries: entries,
-      destinationFolder: destination, destinationSnapshot: destinationSnapshot, retainedAssets: assets)
+      destinationFolder: destination, destinationSnapshot: destinationSnapshot, retainedAssets: assets,
+      conversion: options.conversion)
   }
 
-  static func fileInfo(_ url: URL) throws -> stat {
+  static func fileInfo(_ url: URL, followingSymlinks: Bool = false) throws -> stat {
     guard url.isFileURL else { throw CocoaError(.fileReadUnsupportedScheme) }
     var info = stat()
-    guard url.withUnsafeFileSystemRepresentation({ lstat($0!, &info) }) == 0 else {
+    let result = url.withUnsafeFileSystemRepresentation {
+      followingSymlinks ? stat($0!, &info) : lstat($0!, &info)
+    }
+    guard result == 0 else {
       throw posixError(url)
     }
     return info
@@ -173,13 +231,18 @@ enum BatchFileOperationPlanner {
   }
 
   static func availableName(_ original: String, occupiedNames: inout Set<String>) -> String {
+    var nextSuffix = 2
+    return availableName(original, occupiedNames: &occupiedNames, nextSuffix: &nextSuffix)
+  }
+
+  private static func availableName(_ original: String, occupiedNames: inout Set<String>,
+    nextSuffix: inout Int) -> String {
     var name = original
     let ext = (original as NSString).pathExtension
     let stem = (original as NSString).deletingPathExtension
-    var suffix = 2
     while !occupiedNames.insert(nameKey(name)).inserted {
-      name = stem + " (\(suffix))" + (ext.isEmpty ? "" : "." + ext)
-      suffix += 1
+      name = stem + " (\(nextSuffix))" + (ext.isEmpty ? "" : "." + ext)
+      nextSuffix += 1
     }
     return name
   }

@@ -65,3 +65,27 @@
 "preview.lens" = "镜头";
 "preview.metadataUnavailable" = "无法读取更多信息。";
 "preview.path" = "文件位置";
+"folder.copy" = "复制文件夹";
+"folder.cut" = "剪切文件夹";
+"folder.paste" = "粘贴到此文件夹";
+"folder.copy.help" = "右键点按目标文件夹进行粘贴。";
+"folder.cut.help" = "剪切的文件夹将在粘贴时移动。";
+"folder.working" = "正在处理文件夹…";
+"folder.trash.title" = "将文件夹移到废纸篓";
+"folder.trash.message" = "要将“%@”及其中的所有文件和子文件夹移到废纸篓吗？";
+"folder.error.title" = "无法完成文件夹操作";
+"folder.error.source" = "请选择要操作的文件夹。";
+"folder.error.sourceChanged" = "所选文件夹已更改，请重新选择。";
+"folder.error.insideSource" = "不能将文件夹粘贴到自身或其子文件夹中。";
+"folder.error.copyKept" = "已复制文件夹，但无法移动原文件夹。复制位置：%@\n%@";
+
+"drop.operation" = "操作";
+"drop.details" = "详细设置";
+"drop.prefix" = "名称前缀";
+"drop.suffix" = "名称后缀";
+"drop.format" = "图像格式";
+"drop.keepFormat" = "保留原格式";
+"drop.convertCopy" = "转换并复制";
+"drop.conversionHint" = "将静态图像转换为所选格式并保存副本。";
+"drop.extensionMismatch" = "请使用与原格式相同的扩展名。要更改图像格式，请选择“转换并复制”。";
+"drop.conversionUnavailable" = "复制静态图像时可以转换格式。";

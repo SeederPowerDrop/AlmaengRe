@@ -17,6 +17,33 @@ struct OverviewThumbnailCacheIntegrationTests {
       activeProcessorCount: 8, appleSilicon: true, cpuBusyFraction: 0.1)
   }
 
+  @Test("사이드바 크기의 PNG 한 장을 탐색과 정밀 요청이 공유하고 정밀 저장이 꺼져도 미리보기는 남는다",
+    arguments: [true, false])
+  func sidebarWritesOneReusableBitmap(exactEnabled: Bool) async throws {
+    let directory = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let asset = try fixture(in: directory)
+    let cacheURL = directory.appendingPathComponent("cache")
+    let limit = exactEnabled ? 1_000_000 : 0
+    let disk = ThumbnailDiskCache(directory: cacheURL, exactByteLimit: limit)
+    let pipeline = ThumbnailPipeline(governor: ImageResourceGovernor(snapshot: machine,
+      storageOverride: .external), diskCache: disk)
+    let image = try await pipeline.thumbnail(for: asset, maxPixelSize: 192)
+    #expect(image.width == 256)
+    let snapshot = await disk.snapshot()
+    #expect(snapshot.writes == 1)
+    #expect(snapshot.entryCount == 1)
+    #expect((snapshot.exactBytes > 0) == exactEnabled)
+    #expect((snapshot.previewBytes > 0) != exactEnabled)
+    try FileManager.default.removeItem(at: asset.url)
+    let restarted = ThumbnailDiskCache(directory: cacheURL, exactByteLimit: limit)
+    let preview = ThumbnailCacheKey(asset: asset, pixelSize: 256, isBrowsingPreview: true)
+    let exact = ThumbnailCacheKey(asset: asset, pixelSize: 256)
+    #expect(await restarted.image(for: preview)?.width == 256)
+    #expect(await restarted.contains(for: exact) == exactEnabled)
+    #expect(!(await restarted.contains(for: ThumbnailCacheKey(asset: asset, pixelSize: 512))))
+  }
+
   private func temporaryDirectory() throws -> URL {
     let directory = FileManager.default.temporaryDirectory
       .appendingPathComponent("OverviewThumbnailCacheTests-\(UUID().uuidString)", isDirectory: true)

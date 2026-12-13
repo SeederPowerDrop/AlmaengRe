@@ -43,3 +43,6 @@
 
 "share.toolbar" = "Share";
 "export.toolbar" = "Convert & Export…";
+
+"drag.help" = "Drag the selected files into another app. In multi-view, hold Option to drag from a zoomed image.";
+"drag.unavailable" = "The selected files could not be dragged. Extract items from archives first and check that the original files are accessible.";

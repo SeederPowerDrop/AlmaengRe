@@ -65,3 +65,27 @@
 "preview.lens" = "العدسة";
 "preview.metadataUnavailable" = "تعذرت قراءة المعلومات الإضافية.";
 "preview.path" = "موقع الملف";
+"folder.copy" = "نسخ المجلد";
+"folder.cut" = "قص المجلد";
+"folder.paste" = "لصق في هذا المجلد";
+"folder.copy.help" = "انقر بزر الماوس الأيمن على المجلد الوجهة للصق.";
+"folder.cut.help" = "سيُنقل المجلد المقصوص عند لصقه.";
+"folder.working" = "جارٍ العمل على المجلد…";
+"folder.trash.title" = "نقل المجلد إلى سلة المهملات";
+"folder.trash.message" = "هل تريد نقل «%@» مع كل ملفاته ومجلداته الفرعية إلى سلة المهملات؟";
+"folder.error.title" = "تعذّر إكمال عملية المجلد";
+"folder.error.source" = "اختر مجلدًا لإجراء العملية.";
+"folder.error.sourceChanged" = "تغيّر المجلد المحدد. حدّده مجددًا.";
+"folder.error.insideSource" = "لا يمكن لصق المجلد داخل نفسه أو داخل أحد مجلداته الفرعية.";
+"folder.error.copyKept" = "نُسخ المجلد، لكن تعذّر نقل المجلد الأصلي. المجلد المنسوخ: %@\n%@";
+
+"drop.operation" = "الإجراء";
+"drop.details" = "التفاصيل";
+"drop.prefix" = "بادئة الاسم";
+"drop.suffix" = "لاحقة الاسم";
+"drop.format" = "تنسيق الصورة";
+"drop.keepFormat" = "الإبقاء على التنسيق الأصلي";
+"drop.convertCopy" = "تحويل ونسخ";
+"drop.conversionHint" = "حوّل الصور الثابتة إلى التنسيق المختار واحفظ نسخًا منها.";
+"drop.extensionMismatch" = "استخدم امتدادًا للتنسيق نفسه. لتغيير تنسيق الصورة، اختر تحويل ونسخ.";
+"drop.conversionUnavailable" = "يتوفر تحويل التنسيق عند نسخ الصور الثابتة.";

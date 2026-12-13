@@ -124,6 +124,7 @@ struct ThumbnailImageView: View {
   var prefersCompactPreview = false
   var defersRefinement = false
   var overviewRefinementGate: OverviewRefinementGate? = nil
+  var overviewQuietRevision: UInt64? = nil
 
   @State private var result: ThumbnailLoadResult?
   /// 몽땅보기 번호 배치에만 사용합니다. 크기 알림 때문에 추가 디코딩하지 않습니다.
@@ -194,7 +195,7 @@ struct ThumbnailImageView: View {
     .task(id: ThumbnailRefinementIdentity(request: request,
       isDeferred: defersLoading || defersRefinement,
       hasFirstBitmap: displayedImageSize != nil,
-      overviewQuietRevision: overviewRefinementGate?.quietRevision)) {
+      overviewQuietRevision: overviewQuietRevision ?? overviewRefinementGate?.quietRevision)) {
       await refineOverviewImage()
     }
   }

@@ -4,6 +4,7 @@ struct SingleMediaPlaybackControls: View {
   @ObservedObject var state: VideoGridPlaybackState
   let asset: ImageAsset
   @Binding var autoplay: Bool
+  @Binding var repeatsVideo: Bool
   var isEnabled = true
   var onSoundInteraction: () -> Void = {}
 
@@ -11,25 +12,26 @@ struct SingleMediaPlaybackControls: View {
   private var soundMode: MediaSoundMode { state.soundMode(for: asset.id) }
 
   var body: some View {
-    VStack(spacing: 6) {
-      ViewThatFits(in: .horizontal) {
-        HStack(spacing: 12) { autoplayToggle; playbackButton; soundButton }
-          .fixedSize(horizontal: true, vertical: false)
-        VStack(spacing: 8) {
-          autoplayToggle
-          HStack(spacing: 12) { playbackButton; soundButton }
-        }
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 12) { autoplayToggle; playbackButton; soundButton; repeatButton }
         .fixedSize(horizontal: true, vertical: false)
-        VStack(spacing: 8) { autoplayToggle; playbackButton; soundButton }
-          .fixedSize(horizontal: true, vertical: false)
+      VStack(spacing: 6) {
+        HStack(spacing: 12) { autoplayToggle; repeatButton }
+        HStack(spacing: 12) { playbackButton; soundButton }
       }
-
+      .fixedSize(horizontal: true, vertical: false)
+      VStack(spacing: 6) { autoplayToggle; playbackButton; soundButton; repeatButton }
+        .fixedSize(horizontal: true, vertical: false)
     }
     .viewerFrame(maxWidth: .infinity)
     .viewerPadding(.horizontal, 16).viewerPadding(.vertical, 5)
     .background(ViewerTheme.chromeGradient)
     .disabled(!isEnabled)
     .accessibilityIdentifier("media.single.controls")
+  }
+
+  @ViewBuilder private var repeatButton: some View {
+    if !asset.isAudio { VideoRepeatButton(isEnabled: $repeatsVideo) }
   }
 
   private var autoplayToggle: some View {
@@ -64,6 +66,21 @@ struct SingleMediaPlaybackControls: View {
     .accessibilityValue(MediaPlaybackL10n.text(soundMode.valueKey))
     .accessibilityAddTraits(soundMode == .session ? .isSelected : [])
     .accessibilityIdentifier("media.single.sound")
+  }
+}
+
+struct VideoRepeatButton: View {
+  @Binding var isEnabled: Bool
+
+  var body: some View {
+    Button { isEnabled.toggle() } label: {
+      Label(MediaPlaybackL10n.text("video.repeat"), systemImage: isEnabled ? "repeat.1" : "repeat")
+        .fixedSize()
+    }
+    .buttonStyle(ViewerActionButtonStyle(prominent: isEnabled, compact: true))
+    .help(MediaPlaybackL10n.text("video.repeat.help"))
+    .accessibilityAddTraits(isEnabled ? .isSelected : [])
+    .accessibilityIdentifier("media.video.repeat")
   }
 }
 

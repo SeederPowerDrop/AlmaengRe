@@ -126,6 +126,7 @@ struct SettingsView: View {
       }
 
       Section("탐색") {
+        StartupFolderOption(enabled: $store.restoresWorkspaceOnLaunch)
         QuickPreviewOptions(enabled: $store.spaceQuickPreviewEnabled)
         Toggle(MotionMediaL10n.text("showVideos"), isOn: $store.showsVideos)
         Text(MotionMediaL10n.text("showVideos.help"))
@@ -475,6 +476,15 @@ private struct ShortcutRow: View {
     .viewerFrame(width: 34)
     .accessibilityLabel("\(action.title) · \(name) (\(label))")
     .help(ShortcutHelpL10n.text(helpKey))
+  }
+}
+
+struct StartupFolderOption: View {
+  @Binding var enabled: Bool
+
+  var body: some View {
+    Toggle(L10n.text("startup.restoreWorkspace"), isOn: $enabled)
+      .accessibilityIdentifier("settings.restoreWorkspaceOnLaunch")
   }
 }
 

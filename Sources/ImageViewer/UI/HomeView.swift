@@ -122,6 +122,14 @@ struct HomeView: View {
             .accessibilityIdentifier("home.resume")
             .disabled(!store.canShowHome)
           }
+          Toggle(isOn: $store.restoresWorkspaceOnLaunch) {
+            Text(verbatim: strings.text("startup.restoreWorkspace"))
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          .toggleStyle(.checkbox)
+          .font(ViewerUIMetrics.font(size: 12))
+          .viewerFrame(width: 230)
+          .accessibilityIdentifier("home.restoreWorkspaceOnLaunch")
         }
       }
       Label(strings.text("이미지·영상·폴더를 여기에 놓으세요."), systemImage: "square.and.arrow.down")

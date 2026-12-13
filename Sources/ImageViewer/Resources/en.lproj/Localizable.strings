@@ -884,3 +884,20 @@
 "cache.profile.detail.raw" = "Reuse more detailed images when browsing large RAW files back and forth.";
 "cache.profile.budget" = "Cache limits under normal conditions: detailed images %@ · thumbnails %@";
 "cache.profile.help" = "Memory is allocated as needed. This is not a limit on total app memory; caches shrink when the app is inactive or memory is under pressure. Original quality and disk cache size stay the same.";
+"startup.restoreWorkspace" = "Reopen Previous Folder on Startup";
+"update.complete" = "Updated to AlmaengRe %@";
+"update.summary.1.5.5" = "Copy, move, or reveal folders in Finder from the folder tree, and choose to reopen your previous folder at startup.";
+
+"edited.save.title" = "Save Edited Image…";
+
+"edited.save.copy" = "Save As…";
+
+"edited.save.replace" = "Overwrite Original";
+
+"edited.save.copyOnly" = "Save the edited version of this image as a separate file.";
+
+// Image editing history and unsaved changes
+"edited.undo" = "Undo edit";
+"edited.unsaved.title" = "Save changes to this photo?";
+"edited.unsaved.message" = "This photo has unsaved edits. Save them before leaving the photo.";
+"edited.unsaved.discard" = "Don’t Save";

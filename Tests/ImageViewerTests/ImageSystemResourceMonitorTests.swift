@@ -122,6 +122,26 @@ struct ImageSystemResourceMonitorTests {
     ).storageKind == .network)
   }
 
+  @Test("고정 매체로 보고되는 외장 USB도 SSD 정보가 없으면 단일 작업 예산을 쓴다")
+  func fixedUSBWithoutMediumType() {
+    var device = ImageStorageProperties(isInternal: false, isLocal: true,
+      isRemovable: false, isEjectable: false, physicalInterconnect: "USB")
+    #expect(device.storageKind == .unknown)
+    #expect(device.visibleLargeDNGKind == .removable)
+    device.isLocal = nil
+    #expect(device.visibleLargeDNGKind == .unknown)
+    device.isLocal = false
+    #expect(device.visibleLargeDNGKind == .network)
+    device.isLocal = true
+    device.isInternal = true
+    #expect(device.visibleLargeDNGKind == .unknown)
+    device.isInternal = false
+    device.isSolidState = false
+    #expect(device.visibleLargeDNGKind == .unknown)
+    device.isSolidState = true
+    #expect(device.visibleLargeDNGKind == .external)
+  }
+
   @Test("파티션 값이 전체 디스크의 이동식 정보나 SD 프로토콜을 덮어쓰지 않는다")
   func wholeDeviceAndSDFlagsRemainConservative() {
     var device = ImageStorageProperties(

@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import ImageIO
 
 /// Processes only the immutable selection confirmed by the user. A failed item never
 /// rolls back successful items, and neither copy nor move replaces an existing file.
@@ -28,6 +29,7 @@ actor BatchFileOperator {
   }
 
   func execute(_ plan: BatchFileOperationPlan,
+    exporter: ImageExporter? = nil, quality: Double = 1,
     progress: @Sendable (Int, Int) -> Void = { _, _ in }) async -> BatchFileOperationResult {
     var completed: [BatchFileOperationEntry] = []
     var failures: [BatchFileOperationFailure] = []
@@ -36,6 +38,9 @@ actor BatchFileOperator {
     for entry in plan.entries {
       do {
         try Task.checkCancellation()
+        if plan.conversion != nil, plan.operation != .copy {
+          throw BatchFileOperationError.invalidPlan(FileOperationsL10n.text("drop.conversionUnavailable"))
+        }
         try verifySource(entry)
         let completedEntry: BatchFileOperationEntry
         switch plan.operation {
@@ -44,7 +49,7 @@ actor BatchFileOperator {
           completedEntry = entry.completing(at: try trashFile(entry.sourceURL))
         case .copy, .move:
           try verifyDestination(plan)
-          completedEntry = try transfer(entry, plan: plan)
+          completedEntry = try await transfer(entry, plan: plan, exporter: exporter, quality: quality)
         }
         completed.append(completedEntry)
       } catch is CancellationError {
@@ -62,7 +67,7 @@ actor BatchFileOperator {
   }
 
   private func transfer(_ entry: BatchFileOperationEntry,
-    plan: BatchFileOperationPlan) throws -> BatchFileOperationEntry {
+    plan: BatchFileOperationPlan, exporter: ImageExporter?, quality: Double) async throws -> BatchFileOperationEntry {
     guard let folder = plan.destinationFolder, let predicted = entry.destinationURL else {
       throw BatchFileOperationError.invalidPlan(FileOperationsL10n.text("error.destinationFolder"))
     }
@@ -117,7 +122,23 @@ actor BatchFileOperator {
     }
     let staging: URL
     let stagedSnapshot: BatchFileOperationSourceSnapshot
-    if requiresExclusiveCopy {
+    if let format = plan.conversion {
+      guard let exporter, plan.operation == .copy else {
+        throw BatchFileOperationError.invalidPlan(FileOperationsL10n.text("drop.conversionUnavailable"))
+      }
+      if let image = CGImageSourceCreateWithURL(entry.sourceURL as CFURL, nil),
+        CGImageSourceGetCount(image) > 1 {
+        throw BatchFileOperationError.invalidPlan(FileOperationsL10n.text("drop.conversionUnavailable"))
+      }
+      staging = stagingDirectory.appendingPathComponent("payload").appendingPathExtension(format.fileExtension)
+      try await exporter.export(sourceURL: entry.sourceURL, destinationURL: staging,
+        format: format, quality: quality, adjustments: .identity)
+      try Task.checkCancellation()
+      try verifySource(entry)
+      try verifyDestination(plan)
+      try flushFile(staging)
+      stagedSnapshot = try BatchFileOperationSourceSnapshot.capture(staging)
+    } else if requiresExclusiveCopy {
       // exFAT cannot rename exclusively. Detect that before copying so a large
       // file needs only its own size of free space, not a second complete copy.
       staging = entry.sourceURL
@@ -284,7 +305,8 @@ actor BatchFileOperator {
   private func nextDestination(for entry: BatchFileOperationEntry, in folder: URL) throws -> URL {
     var occupied = try Set(FileManager.default.contentsOfDirectory(atPath: folder.path)
       .map(BatchFileOperationPlanner.nameKey))
-    return folder.appendingPathComponent(BatchFileOperationPlanner.availableName(entry.displayName,
+    return folder.appendingPathComponent(BatchFileOperationPlanner.availableName(
+      entry.preferredDestinationName ?? entry.displayName,
       occupiedNames: &occupied))
   }
 

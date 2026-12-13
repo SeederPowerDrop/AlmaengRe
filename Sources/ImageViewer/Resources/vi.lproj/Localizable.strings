@@ -884,3 +884,20 @@
 "cache.profile.detail.raw" = "Tái sử dụng nhiều ảnh chi tiết hơn khi duyệt qua lại các tệp RAW lớn.";
 "cache.profile.budget" = "Giới hạn bộ nhớ đệm khi bình thường: ảnh chi tiết %@ · ảnh thu nhỏ %@";
 "cache.profile.help" = "Bộ nhớ được cấp khi cần. Đây không phải giới hạn tổng bộ nhớ của ứng dụng; bộ nhớ đệm giảm khi ứng dụng không hoạt động hoặc thiếu bộ nhớ. Chất lượng gốc và dung lượng đệm trên đĩa không đổi.";
+"startup.restoreWorkspace" = "Mở lại thư mục trước đó khi khởi động";
+"update.complete" = "Đã cập nhật lên AlmaengRe %@";
+"update.summary.1.5.5" = "Bạn có thể sao chép, di chuyển hoặc hiển thị thư mục trong Finder từ cây thư mục, và chọn mở lại thư mục trước đó khi khởi động.";
+
+"edited.save.title" = "Lưu ảnh đã chỉnh sửa…";
+
+"edited.save.copy" = "Lưu thành…";
+
+"edited.save.replace" = "Ghi đè ảnh gốc";
+
+"edited.save.copyOnly" = "Bạn có thể lưu ảnh đã chỉnh sửa thành một tệp riêng.";
+
+// Image editing history and unsaved changes
+"edited.undo" = "Hoàn tác chỉnh sửa";
+"edited.unsaved.title" = "Lưu thay đổi của ảnh này?";
+"edited.unsaved.message" = "Ảnh có chỉnh sửa chưa lưu. Hoàn tất lưu trước khi rời ảnh.";
+"edited.unsaved.discard" = "Không lưu";

@@ -37,3 +37,5 @@
 "overview.audio.file" = "Fichier audio";
 "overview.video.preview.help" = "Survolez le bouton de lecture pour voir un aperçu vidéo sans son. Éloignez le curseur pour arrêter.";
 "overview.audio.preview.help" = "Survolez le bouton de lecture pour écouter un aperçu audio. Éloignez le curseur pour arrêter.";
+"video.repeat" = "Répéter";
+"video.repeat.help" = "Relance la vidéo en cours depuis le début lorsqu’elle se termine.";

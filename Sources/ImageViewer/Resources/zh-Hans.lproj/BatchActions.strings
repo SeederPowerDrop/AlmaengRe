@@ -43,3 +43,6 @@
 
 "share.toolbar" = "共享";
 "export.toolbar" = "转换与导出…";
+
+"drag.help" = "将选中的文件拖到其他应用。在多图视图中，按住 Option 键可从放大的图片拖出文件。";
+"drag.unavailable" = "无法拖出选中的文件。请先解压归档中的项目，并检查原始文件是否可访问。";

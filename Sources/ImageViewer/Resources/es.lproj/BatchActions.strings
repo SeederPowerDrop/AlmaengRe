@@ -43,3 +43,6 @@
 
 "share.toolbar" = "Compartir";
 "export.toolbar" = "Convertir y exportar…";
+
+"drag.help" = "Arrastra los archivos seleccionados a otra aplicación. En la vista múltiple, mantén pulsada la tecla Opción para arrastrar desde una imagen ampliada.";
+"drag.unavailable" = "No se pudieron arrastrar los archivos seleccionados. Extrae primero los elementos comprimidos y comprueba que puedes acceder a los archivos originales.";

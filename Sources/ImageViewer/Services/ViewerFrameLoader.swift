@@ -92,7 +92,7 @@ final class ViewerFrameLoader: ObservableObject {
   private let failureReason: FailureReason
   private let now: () -> TimeInterval
   private let adaptsRAWNavigation: Bool
-  private var rawContentStartedAt: TimeInterval?
+  private var contentStartedAt: TimeInterval?
   private var rawContentQuietDelay: Duration = .zero
 
   init(
@@ -142,7 +142,7 @@ final class ViewerFrameLoader: ObservableObject {
     let previousWasSettled = presentation?.revision == target?.revision
       && presentation?.refinedPixelSize != nil
     if target?.request.hasSameContent(as: request) != true {
-      rawContentStartedAt = isRAW ? now() : nil
+      contentStartedAt = isRAW || request.loadingPolicy == .responsive ? now() : nil
       // Reading a settled photo and then moving once needs only the normal quiet
       // window. Repeated navigation while detail is pending retains the longer
       // RAW guard, protecting noninterruptible sensor development from key repeat.
@@ -154,16 +154,18 @@ final class ViewerFrameLoader: ObservableObject {
       : isEditing ? editingSettleDelay
       : request.awaitsPreviewGeometry ? rawNavigationSettleDelay
       : isNavigatingRAW ? rawContentQuietDelay : settleDelay
-    if isRAW, request.loadingPolicy == .quality, request.adjustments.isIdentity,
+    if isRAW || request.loadingPolicy == .responsive, request.adjustments.isIdentity,
       let previous = target?.request, previous.hasSameContent(as: request),
-      previous.awaitsPreviewGeometry, !request.awaitsPreviewGeometry,
+      previous.loadingPolicy == request.loadingPolicy, previous.awaitsPreviewGeometry, !request.awaitsPreviewGeometry,
       presentation?.request.hasSameContent(as: request) == true,
-      presentation?.refinedPixelSize == nil, let started = rawContentStartedAt
+      presentation?.refinedPixelSize == nil, let started = contentStartedAt
     {
       // The preview supplied geometry, not new user input. Do not start a fresh
       // quiet window after that source work. Slow/failed previews still have the
-      // original bounded fallback above; edits and large pages keep their policy.
-      refinementDelay = max(.zero, rawContentQuietDelay - .seconds(max(0, now() - started)))
+      // original bounded fallback above. A dense page keeps its full quiet
+      // window counted from navigation, not from each tile's preview arrival.
+      let quiet = request.loadingPolicy == .responsive ? multiImageSettleDelay : rawContentQuietDelay
+      refinementDelay = max(.zero, quiet - .seconds(max(0, now() - started)))
     }
     revision &+= 1
     let work = Work(request: request, revision: revision, preview: preview,
@@ -184,7 +186,10 @@ final class ViewerFrameLoader: ObservableObject {
       return
     }
     let session = lifetime
-    if let cachedPreview {
+    // A fitted size for the same photo already has its preview. Reapplying
+    // the same RAM bitmap would invalidate the tile twice and can replace a
+    // larger on-screen frame with a smaller one during resize.
+    if let cachedPreview, presentation?.request.hasSameContent(as: request) != true {
       // The one coalesced source preview may still be decoding the previous
       // photo. A current RAM hit must not wait for that noninterruptible work.
       // This lane only borrows an existing bitmap, never admits another decode.
@@ -303,7 +308,7 @@ final class ViewerFrameLoader: ObservableObject {
     renderTask = nil
     isCheckingCachedRender = false
     target = nil
-    rawContentStartedAt = nil
+    contentStartedAt = nil
     rawContentQuietDelay = .zero
     presentation = nil
     errorMessage = nil

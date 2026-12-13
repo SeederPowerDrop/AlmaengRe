@@ -277,6 +277,30 @@ final class FolderComparisonPane: ObservableObject {
 
   func open(urls: [URL]) {
     guard !isLocked, !urls.isEmpty else { return }
+    replaceSources(urls)
+  }
+
+  func reconcileFolderChange(_ change: FolderLocationChange) {
+    guard sourceURLs.contains(where: change.affects) else { return }
+    let urls = sourceURLs.compactMap(change.updatedURL)
+    let focus = currentAsset.flatMap { change.updatedURL($0.archiveOrigin?.archiveURL ?? $0.url) }
+    let name = change.destination == nil ? nil : customName
+    let wasLocked = isLocked
+    isLocked = false
+    replaceSources(urls, focusedURL: focus)
+    customName = name
+    if wasLocked, !urls.isEmpty {
+      let generation = loadGeneration
+      Task { [weak self] in
+        await self?.waitUntilLoaded()
+        guard let self, loadGeneration == generation, currentAsset != nil else { return }
+        isLocked = true
+        onContentsChanged?()
+      }
+    }
+  }
+
+  private func replaceSources(_ urls: [URL], focusedURL: URL? = nil) {
     cancelLoad()
     let generation = loadGeneration
     // Resolve only when opening a source, never while SwiftUI reads its title.
@@ -302,8 +326,9 @@ final class FolderComparisonPane: ObservableObject {
     index = 0
     resetViewport()
     errorMessage = nil
-    isLoading = true
+    isLoading = !urls.isEmpty
     onContentsChanged?()
+    guard !urls.isEmpty else { return }
     loadTask = Task { [weak self, library] in
       do {
         let opened = try await library.open(urls: urls, allowsEmptyFolder: true, includesVideos: true)
@@ -314,7 +339,7 @@ final class FolderComparisonPane: ObservableObject {
         self.updateSourceName(folder: opened.folderURL)
         self.assets = opened.assets
         self.allAssets = opened.assets
-        self.index = opened.focusedURL.flatMap { focused in
+        self.index = (focusedURL ?? opened.focusedURL).flatMap { focused in
           opened.assets.firstIndex { $0.url.standardizedFileURL == focused.standardizedFileURL }
         } ?? 0
         self.isLoading = false

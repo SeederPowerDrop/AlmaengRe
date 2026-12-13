@@ -34,6 +34,8 @@ struct LocalizedControlsLayoutTests {
     singleStore.presentationMode = .viewer
     singleStore.imagesPerPage = 1
     singleStore.photoMapPreview.focus(on: temporary.appendingPathComponent("synthetic-map-photo.jpg"))
+    await singleStore.folderTree.setRoot(temporary)
+    singleStore.stageFolder(temporary, moving: width == 660)
     defer {
       store.folderComparison.cancelLoads()
       singleStore.folderComparison.cancelLoads()
@@ -47,8 +49,12 @@ struct LocalizedControlsLayoutTests {
     playback.toggleSelection(video.id)
 
     let gutter: CGFloat = 40
-    let height: CGFloat = 1_850
+    let height: CGFloat = 2_250
     let root = VStack(spacing: 20) {
+      FocusModeExitBar(onExit: {})
+      ImageEditHistoryControls(store: store)
+      UnsavedImageEditsSheet(request: UnsavedImageEdits(asset: video), choose: { _ in })
+      UpdateNoticeBanner(version: "1.5.5", dismiss: {})
       HStack(spacing: 12) {
         ViewerPageNavigationHint(store: store, shortcuts: shortcuts)
           .frame(width: 110, alignment: .trailing)
@@ -56,9 +62,10 @@ struct LocalizedControlsLayoutTests {
         ViewerPageNavigationHint(store: store, shortcuts: shortcuts)
       }.padding(.horizontal, 16)
       LibraryControlsView(store: store).padding(.horizontal, 16)
+      StartupFolderOption(enabled: .constant(true))
       FolderMemoryOptions(formats: .constant(true), search: .constant(false), marks: .constant(true))
         .padding(.horizontal, 16)
-      VideoGridPlaybackControls(state: playback, visibleAssets: [video])
+      VideoGridPlaybackControls(state: playback, visibleAssets: [video], repeatsVideo: .constant(false))
       BottomControlBar(store: store, shortcuts: shortcuts)
       BottomControlBar(store: singleStore, shortcuts: shortcuts)
       // A map photo preview is narrower than the main viewport. Its full menu
@@ -68,6 +75,8 @@ struct LocalizedControlsLayoutTests {
           .frame(width: 252)
           .padding(12)
           .background(ViewerTheme.panel)
+        FolderTreeView(store: singleStore, comparison: singleStore.folderComparison, tree: singleStore.folderTree)
+          .frame(width: 240, height: 220)
         Spacer(minLength: 0)
       }
       PhotoMarkPanel(store: store, marks: store.photoMarks, shortcuts: shortcuts)

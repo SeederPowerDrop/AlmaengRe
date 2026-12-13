@@ -140,6 +140,7 @@ final class QuickPreviewController: NSWindowController, NSWindowDelegate {
 struct QuickPreviewContent: View {
   @ObservedObject var store: AppStore
   @ObservedObject var session: QuickPreviewSession
+  @State private var displayedAssetID: URL?
 
   var body: some View {
     VStack(spacing: 0) {
@@ -154,7 +155,8 @@ struct QuickPreviewContent: View {
             interpolationMode: store.imageInterpolationMode, comparisonLayout: .off,
             filenameDisplaySize: .hidden, baseScaleMode: .fit,
             committedZoom: 1, effectiveZoom: 1, effectivePan: .zero,
-            showsTileBoundary: false, highlightsSelection: false)
+            showsTileBoundary: false, highlightsSelection: false,
+            onPresentationReady: { displayedAssetID = $0.id })
         }
       } else { ViewerTheme.canvas }
       Divider()
@@ -176,6 +178,10 @@ struct QuickPreviewContent: View {
     .environment(\.locale, LanguageStore.locale(languageIdentifier: L10n.languageIdentifier))
     .environment(\.layoutDirection, L10n.languageIdentifier == "ar" ? .rightToLeft : .leftToRight)
     .accessibilityIdentifier("quickPreview.content")
+    .task(id: session.isActive && session.asset?.id == displayedAssetID ? session.index : nil) {
+      guard session.isActive, session.asset?.id == displayedAssetID else { return }
+      await session.prefetchNeighbors(using: store.thumbnailPipeline)
+    }
   }
 }
 

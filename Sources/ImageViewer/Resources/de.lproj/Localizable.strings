@@ -884,3 +884,20 @@
 "cache.profile.detail.raw" = "Beim Vor- und Zurückblättern in großen RAW-Dateien mehr Detailbilder wiederverwenden.";
 "cache.profile.budget" = "Cache-Grenzen bei normaler Nutzung: Detailbilder %@ · Vorschaubilder %@";
 "cache.profile.help" = "Speicher wird nach Bedarf belegt. Dies begrenzt nicht den gesamten App-Speicher; Caches werden bei inaktiver App oder Speicherdruck verkleinert. Originalqualität und Festplatten-Cache bleiben unverändert.";
+"startup.restoreWorkspace" = "Vorherigen Ordner beim Start öffnen";
+"update.complete" = "AlmaengRe wurde auf %@ aktualisiert";
+"update.summary.1.5.5" = "Kopiere oder verschiebe Ordner im Ordnerbaum oder zeige sie im Finder an. Du kannst auch den vorherigen Ordner beim Start wieder öffnen.";
+
+"edited.save.title" = "Bearbeitetes Bild sichern…";
+
+"edited.save.copy" = "Sichern unter…";
+
+"edited.save.replace" = "Original überschreiben";
+
+"edited.save.copyOnly" = "Das bearbeitete Bild lässt sich als separate Datei sichern.";
+
+// Image editing history and unsaved changes
+"edited.undo" = "Bearbeitung rückgängig machen";
+"edited.unsaved.title" = "Änderungen an diesem Foto sichern?";
+"edited.unsaved.message" = "Es gibt ungesicherte Bearbeitungen. Sichere sie, bevor du das Foto verlässt.";
+"edited.unsaved.discard" = "Nicht sichern";

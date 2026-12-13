@@ -37,7 +37,7 @@ struct OpenedImageLibrary: Sendable {
 
 /// 디렉터리 열거는 UI 스레드와 분리해 큰 폴더에서도 스크롤과 애니메이션을 보호합니다.
 actor ImageLibrary {
-  private let resourceKeys: Set<URLResourceKey> = [
+  private nonisolated static let resourceKeys: Set<URLResourceKey> = [
     .isRegularFileKey,
     .isDirectoryKey,
     .isSymbolicLinkKey,
@@ -48,8 +48,19 @@ actor ImageLibrary {
 
   /// URL의 경로 힌트 대신 실제 파일 정보를 확인합니다. 여러 폴더는 바로 아래
   /// 이미지만 모으고, 한 이미지를 열면 같은 폴더의 목록에서 그 이미지에 초점을 둡니다.
-  func open(urls: [URL], allowsEmptyFolder: Bool = false,
-    includesVideos: Bool = false) throws -> OpenedImageLibrary {
+  private nonisolated let fileReads: LibraryFileReadExecutor
+
+  init(fileReads: LibraryFileReadExecutor = .shared) { self.fileReads = fileReads }
+
+  nonisolated func open(urls: [URL], allowsEmptyFolder: Bool = false,
+    includesVideos: Bool = false) async throws -> OpenedImageLibrary {
+    try await fileReads.value(urls: urls) {
+      try Self.readOpen(urls: urls, allowsEmptyFolder: allowsEmptyFolder, includesVideos: includesVideos)
+    }
+  }
+
+  private nonisolated static func readOpen(urls: [URL], allowsEmptyFolder: Bool,
+    includesVideos: Bool) throws -> OpenedImageLibrary {
     try Task.checkCancellation()
     var access = [ImageLibraryAccess(urls)]
     var seenInputs: Set<URL> = []
@@ -85,7 +96,7 @@ actor ImageLibrary {
       access.append(ImageLibraryAccess([parent]))
       var images: [ImageAsset]
       do {
-        images = try scan(folder: parent, includesVideos: includesVideos)
+        images = try readScan(folder: parent, includesVideos: includesVideos)
       } catch is CancellationError {
         throw CancellationError()
       } catch {
@@ -132,19 +143,44 @@ actor ImageLibrary {
       focusedURL: first.isDirectory ? nil : first.url, access: access)
   }
 
-  func scan(folder: URL, includesVideos: Bool = false) throws -> [ImageAsset] {
+  nonisolated func scan(folder: URL, includesVideos: Bool = false) async throws -> [ImageAsset] {
+    try await fileReads.value(urls: [folder]) { try Self.readScan(folder: folder, includesVideos: includesVideos) }
+  }
+
+  /// Persisted aliases may need filesystem normalization. Keep that read off
+  /// both the UI actor and the query executor: restore-time query cancellation
+  /// must only wait for the collection query, never for this prerequisite.
+  nonisolated func restoredFocusURL(sessionID: String?, assets: [ImageAsset],
+    sourceURLs: [URL]) async throws -> URL? {
+    guard let sessionID else { return nil }
+    return try await fileReads.value(urls: sourceURLs) {
+      if let url = URL(string: sessionID) {
+        for asset in assets {
+          try Task.checkCancellation()
+          if asset.url == url { return asset.url }
+        }
+      }
+      for asset in assets {
+        try Task.checkCancellation()
+        if asset.sessionID == sessionID { return asset.url }
+      }
+      return nil
+    }
+  }
+
+  private nonisolated static func readScan(folder: URL, includesVideos: Bool) throws -> [ImageAsset] {
     let assets = try directoryAssets(folder, includesVideos: includesVideos)
     guard !assets.isEmpty else { throw ImageLibraryError.noImages(folder) }
     return assets
   }
 
-  private func archiveAssets(_ url: URL) throws -> [ImageAsset] {
+  private nonisolated static func archiveAssets(_ url: URL) throws -> [ImageAsset] {
     try Task.checkCancellation()
     let assets = try RustImageEngine.openArchive(url)
     return try enrichPhotoMarkIdentities(assets)
   }
 
-  private func enrichPhotoMarkIdentities(_ assets: [ImageAsset]) throws -> [ImageAsset] {
+  private nonisolated static func enrichPhotoMarkIdentities(_ assets: [ImageAsset]) throws -> [ImageAsset] {
     var result = assets
     var archiveIdentities: [URL: PhotoMarkFileIdentity] = [:]
     var checkedArchives: Set<URL> = []
@@ -164,8 +200,11 @@ actor ImageLibrary {
     return result
   }
 
-  private func directoryAssets(_ folder: URL, includesVideos: Bool) throws -> [ImageAsset] {
+  private nonisolated static func directoryAssets(_ folder: URL, includesVideos: Bool) throws -> [ImageAsset] {
     try Task.checkCancellation()
+    if let assets = try DirectoryAssetScanner.scan(folder: folder, includesVideos: includesVideos) {
+      return assets
+    }
     let assets = try RustImageEngine.scan(folder: folder, includesVideos: includesVideos)
     try Task.checkCancellation()
     return try enrichPhotoMarkIdentities(assets)
@@ -211,7 +250,11 @@ actor ImageLibrary {
     return result
   }
 
-  func assets(from urls: [URL], includesVideos: Bool = false) throws -> [ImageAsset] {
+  nonisolated func assets(from urls: [URL], includesVideos: Bool = false) async throws -> [ImageAsset] {
+    try await fileReads.value(urls: urls) { try Self.readAssets(from: urls, includesVideos: includesVideos) }
+  }
+
+  private nonisolated static func readAssets(from urls: [URL], includesVideos: Bool) throws -> [ImageAsset] {
     try Task.checkCancellation()
 
     var candidates: [ImageAsset] = []
@@ -266,11 +309,11 @@ actor ImageLibrary {
     return result
   }
 
-  private func sorted(_ assets: [ImageAsset]) throws -> [ImageAsset] {
+  private nonisolated static func sorted(_ assets: [ImageAsset]) throws -> [ImageAsset] {
     try RustImageEngine.query(assets, options: LibraryQuery())
   }
 
-  private func makeAsset(url: URL, includesVideos: Bool) -> ImageAsset? {
+  private nonisolated static func makeAsset(url: URL, includesVideos: Bool) -> ImageAsset? {
     var values = try? url.resourceValues(forKeys: resourceKeys)
     let metadataURL: URL
     if values?.isSymbolicLink == true {

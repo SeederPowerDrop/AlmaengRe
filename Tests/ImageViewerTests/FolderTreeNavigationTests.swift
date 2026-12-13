@@ -176,6 +176,85 @@ struct FolderTreeNavigationTests {
     #expect(!hidden.showsFolderTree)
   }
 
+  @Test("복사와 잘라내기 후 붙여넣기는 하위 항목을 보존하고 기존 폴더를 덮어쓰지 않는다")
+  func copyAndMoveFromTree() async throws {
+    let root = try fixture(count: 0)
+    let original = try fixture(count: 2)
+    defer { remove([root, original]) }
+    let files = FileManager.default
+    let source = root.appendingPathComponent("앨범.2026", isDirectory: true)
+    try files.moveItem(at: original, to: source)
+    let alias = root.appendingPathComponent("alias", isDirectory: true)
+    try files.createSymbolicLink(at: alias, withDestinationURL: root)
+    let nested = source.appendingPathComponent("nested", isDirectory: true)
+    let destination = root.appendingPathComponent("destination", isDirectory: true)
+    let existing = destination.appendingPathComponent(source.lastPathComponent, isDirectory: true)
+    try files.createDirectory(at: nested, withIntermediateDirectories: false)
+    try files.createDirectory(at: existing, withIntermediateDirectories: true)
+    let sentinel = existing.appendingPathComponent("existing.txt")
+    let hiddenFile = "nested/.notes"
+    try Data("keep".utf8).write(to: sentinel)
+    try Data("original bytes".utf8).write(to: source.appendingPathComponent(hiddenFile))
+
+    let suite = "FolderTreeOperations.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = AppStore(defaults: defaults, monitorsSystemResources: false, thumbnailDiskCache: nil)
+    store.openFolderFromTree(alias.appendingPathComponent(source.lastPathComponent, isDirectory: true))
+    try await wait { !store.isLoading }
+    store.select(index: 1)
+    store.toggleFavoriteFolder(alias.appendingPathComponent(source.lastPathComponent, isDirectory: true))
+    await store.folderTree.setRoot(root)
+    await store.folderTree.toggleExpansion(destination)
+    store.stageFolder(source, moving: false)
+    #expect(store.folderTransfer?.canPaste(into: nested) == false)
+    await store.pasteFolder(into: destination)
+    let copy = destination.appendingPathComponent("앨범.2026 (2)", isDirectory: true)
+    #expect(try Data(contentsOf: copy.appendingPathComponent(hiddenFile)) == Data("original bytes".utf8))
+    #expect(try Data(contentsOf: sentinel) == Data("keep".utf8))
+    #expect(store.folderTree.rows.contains { sameFolder($0.url, copy) })
+    #expect(sameFolder(store.currentFolderURL, source))
+
+    store.stageFolder(source, moving: true)
+    #expect(store.folderTransfer?.canPaste(into: root) == false)
+    await store.pasteFolder(into: destination)
+    try await wait { !store.isLoading }
+    let moved = destination.appendingPathComponent("앨범.2026 (3)", isDirectory: true)
+    #expect(store.alert == nil && store.folderTransfer == nil)
+    #expect(!files.fileExists(atPath: source.path))
+    #expect(try Data(contentsOf: moved.appendingPathComponent(hiddenFile)) == Data("original bytes".utf8))
+    #expect(store.folderTree.rows.contains { sameFolder($0.url, moved) })
+    #expect(!store.folderTree.rows.contains { sameFolder($0.url, source) })
+    #expect(sameFolder(store.currentFolderURL, moved))
+    #expect(store.currentAsset?.filename == "photo2.png")
+    #expect(sameFolder(store.favoriteFolders.first?.location.url, moved))
+  }
+
+  @Test("선택 뒤 같은 경로에 생성된 다른 폴더를 붙여넣거나 휴지통으로 보내지 않는다")
+  func rejectReplacedSource() async throws {
+    let root = try fixture(count: 0)
+    defer { remove([root]) }
+    let files = FileManager.default
+    let source = root.appendingPathComponent("original", isDirectory: true)
+    let renamed = root.appendingPathComponent("renamed", isDirectory: true)
+    let destination = root.appendingPathComponent("target", isDirectory: true)
+    try files.createDirectory(at: source, withIntermediateDirectories: false)
+    try files.createDirectory(at: destination, withIntermediateDirectories: false)
+    let suite = "FolderTreeReplace.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = AppStore(defaults: defaults, monitorsSystemResources: false, thumbnailDiskCache: nil)
+    let confirmed = try #require(store.folderOperationSource(source))
+    store.stageFolder(source, moving: true)
+    try files.moveItem(at: source, to: renamed)
+    try files.createDirectory(at: source, withIntermediateDirectories: false)
+    await store.pasteFolder(into: destination)
+    #expect(store.alert?.message == FileOperationsL10n.text("folder.error.sourceChanged"))
+    await store.trashFolder(confirmed)
+    #expect(files.fileExists(atPath: source.path) && files.fileExists(atPath: renamed.path))
+    #expect(try files.contentsOfDirectory(atPath: destination.path).isEmpty)
+  }
+
   @Test("폴더 트리와 빈 폴더 안내를 지원하는 모든 언어로 제공한다")
   func localizeFolderTree() {
     let keys = [

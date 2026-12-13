@@ -7,6 +7,7 @@ struct ImageViewerApp: App {
   @StateObject private var store: AppStore
   @StateObject private var shortcuts: ShortcutStore
   @StateObject private var language: LanguageStore
+  @StateObject private var updateNotice: AppUpdateNotice
   private let releaseBenchmark: OverviewReleaseBenchmark?
   private let manualQA: ManualViewerQAContext?
 
@@ -16,6 +17,8 @@ struct ImageViewerApp: App {
     releaseBenchmark = benchmark
     manualQA = manual
     let defaults = benchmark?.defaults ?? manual?.defaults ?? .standard
+    let notice = AppUpdateNotice(defaults: defaults, bundle: benchmark == nil && manual == nil ? .main : nil)
+    _updateNotice = StateObject(wrappedValue: notice)
     _store = StateObject(wrappedValue: benchmark?.store ?? manual?.store ?? AppStore())
     _shortcuts = StateObject(wrappedValue: ShortcutStore(defaults: defaults))
     _language = StateObject(wrappedValue: manual?.makeLanguageStore() ?? LanguageStore(defaults: defaults))
@@ -43,6 +46,11 @@ struct ImageViewerApp: App {
               .allowsHitTesting(false)
           }
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+          if let version = updateNotice.pendingVersion {
+            UpdateNoticeBanner(version: version, dismiss: updateNotice.dismiss)
+          }
+        }
         .font(ViewerUIMetrics.font(.body))
         .environment(\.locale, language.locale)
         .frame(minWidth: 960, minHeight: 600)
@@ -50,7 +58,14 @@ struct ImageViewerApp: App {
           applicationDelegate.attachOpenHandler { [weak store] urls in
             _ = store?.openExternally(urls: urls)
           }
+          applicationDelegate.editingStore = store
+          applicationDelegate.saveWorkspace = { [weak store] in store?.saveSessionNow() }
+          updateNotice.checkLaunch()
           manualQA?.start()
+          if releaseBenchmark == nil, manualQA == nil {
+            // The attached handler has already drained any pending Finder request.
+            Task { await store.restoreWorkspaceOnLaunch() }
+          }
         }
         .onChange(of: language.selection) { _, _ in
           // SwiftUI updates its command tree first; then update AppKit's

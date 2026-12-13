@@ -29,6 +29,23 @@ final class QuickPreviewSession: ObservableObject {
 
   var asset: ImageAsset? { assets.indices.contains(index) ? assets[index] : nil }
 
+  /// Borrow existing previews first. The shared prefetch path supplies its quiet
+  /// interval, cancellation, memory-pressure gate and low-priority decode budget.
+  func prefetchNeighbors(using pipeline: ThumbnailPipeline) async {
+    let plan = ViewerPrefetchPlan(assetCount: assets.count, pageStartIndex: index, imagesPerPage: 1)
+    var missing: [ImageAsset] = []
+    for index in plan.indices {
+      guard !Task.isCancelled else { return }
+      let asset = assets[index]
+      if !asset.isPlaybackMedia,
+        await pipeline.cachedMemoryPreview(for: asset, maxPixelSize: 512) == nil {
+        missing.append(asset)
+      }
+    }
+    guard !Task.isCancelled else { return }
+    await pipeline.prefetch(assets: missing, maxPixelSize: 512, usesBrowsingPreview: true)
+  }
+
   func step(_ offset: Int) {
     index = OverviewGridNavigation.target(from: index, offset: offset,
       count: assets.count, wraps: wraps)

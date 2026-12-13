@@ -65,3 +65,27 @@
 "preview.lens" = "Lens";
 "preview.metadataUnavailable" = "Additional information could not be read.";
 "preview.path" = "File Location";
+"folder.copy" = "Copy Folder";
+"folder.cut" = "Cut Folder";
+"folder.paste" = "Paste into This Folder";
+"folder.copy.help" = "Right-click the destination folder to paste.";
+"folder.cut.help" = "The cut folder moves when you paste it.";
+"folder.working" = "Working with folder…";
+"folder.trash.title" = "Move Folder to Trash";
+"folder.trash.message" = "Move “%@” and all its files and subfolders to Trash?";
+"folder.error.title" = "Couldn’t Complete Folder Operation";
+"folder.error.source" = "Choose a folder to manage.";
+"folder.error.sourceChanged" = "The selected folder has changed. Select it again.";
+"folder.error.insideSource" = "A folder can’t be pasted into itself or one of its subfolders.";
+"folder.error.copyKept" = "The folder was copied, but the original could not be moved. Copied folder: %@\n%@";
+
+"drop.operation" = "Operation";
+"drop.details" = "Details";
+"drop.prefix" = "Name prefix";
+"drop.suffix" = "Name suffix";
+"drop.format" = "Image format";
+"drop.keepFormat" = "Keep original format";
+"drop.convertCopy" = "Convert and Copy";
+"drop.conversionHint" = "Convert still images to the chosen format and save copies.";
+"drop.extensionMismatch" = "Use an extension for the same format. To change the image format, choose Convert and Copy.";
+"drop.conversionUnavailable" = "Format conversion is available when copying still images.";

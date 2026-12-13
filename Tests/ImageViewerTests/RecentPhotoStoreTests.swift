@@ -6,6 +6,27 @@ import Testing
 @Suite("최근 본 사진 기록", .serialized)
 @MainActor
 struct RecentPhotoStoreTests {
+  @Test("연속 이동 도중 최근 사진은 즉시 기록하고 파일 접근은 마지막 이동 뒤에 시작한다")
+  func newPagePostponesPendingBookmarks() async throws {
+    let fixture = try Fixture()
+    defer { fixture.cleanup() }
+    let gate = BookmarkGate()
+    gate.release.signal()
+    let store = RecentPhotoStore(defaults: fixture.defaults,
+      fileReads: LibraryFileReadExecutor(beforeRead: { gate.read($0) }))
+    store.recordFolder(url: fixture.root)
+    let first = try fixture.asset("first.jpg")
+    let last = try fixture.asset("last.jpg")
+    store.record(first, deferringFileAccess: true, enrichmentDelay: .milliseconds(400))
+    try await Task.sleep(for: .milliseconds(250))
+    store.record(last, deferringFileAccess: true, enrichmentDelay: .milliseconds(400))
+    #expect(RecentPhotoStore(defaults: fixture.defaults).items.first?.id == last.sessionID)
+    try await Task.sleep(for: .milliseconds(220))
+    #expect(gate.paths.isEmpty)
+    try await waitForBookmark { store.items.allSatisfy { $0.location.bookmark != nil } }
+    #expect(gate.paths.count == 2)
+  }
+
   @Test("폴더마다 실제로 본 최근 다섯 장만 최신순으로 저장한다")
   func historyIsBoundedAndPersistent() throws {
     let fixture = try Fixture()
@@ -317,6 +338,111 @@ struct RecentPhotoStoreTests {
       colorSpaceName: .deviceRGB, bytesPerRow: width * 3, bitsPerPixel: 24))
     bitmap.bitmapData?.initialize(repeating: 128, count: width * 24 * 3)
     return try #require(bitmap.representation(using: format, properties: [.compressionFactor: 0.7]))
+  }
+
+  @Test("다중보기에서 바로 밀려난 기록은 북마크 파일을 열지 않고 남은 기록은 보완한다")
+  func multiPageBookmarkDelay() async throws {
+    let fixture = try Fixture()
+    defer { fixture.cleanup() }
+    let gate = BookmarkGate()
+    gate.release.signal()
+    let reader = LibraryFileReadExecutor(beforeRead: { gate.read($0) })
+    let store = RecentPhotoStore(defaults: fixture.defaults, fileReads: reader)
+    store.recordFolder(url: fixture.root)
+    let assets = try (0..<6).map { try fixture.asset("page-\($0).jpg") }
+    store.record(assets[0], deferringFileAccess: true, enrichmentDelay: .seconds(30))
+    await Task.yield()
+    #expect(RecentPhotoStore(defaults: fixture.defaults).items.first?.id == assets[0].sessionID)
+    for asset in assets.dropFirst() {
+      store.record(asset, deferringFileAccess: true, enrichmentDelay: .milliseconds(50))
+    }
+    try await waitForBookmark { store.items.allSatisfy { $0.location.bookmark != nil } }
+    #expect(store.items.count == 5)
+    #expect(gate.paths.count == 5 && !gate.paths.contains(assets[0].url))
+  }
+
+  @Test("북마크가 막혀도 최근 기록은 즉시 저장되고 새 폴더 열기가 남은 보완보다 먼저 실행된다")
+  func deferredBookmarksKeepImmediateHistoryAndPrioritizeOpening() async throws {
+    let fixture = try Fixture()
+    defer { fixture.cleanup() }
+    let gate = BookmarkGate()
+    let reader = LibraryFileReadExecutor(beforeRead: { gate.read($0) })
+    let store = RecentPhotoStore(defaults: fixture.defaults, fileReads: reader)
+    store.recordFolder(url: fixture.root)
+    let assets = try (0..<8).map { try fixture.asset("photo-\($0).png") }
+    let safety = Task.detached { try await Task.sleep(for: .seconds(4)); gate.release.signal() }
+    defer { gate.release.signal(); safety.cancel(); store.clear() }
+    for (index, asset) in assets.enumerated() {
+      store.record(asset, at: Date(timeIntervalSince1970: Double(index)), deferringFileAccess: true)
+    }
+    let latest = try #require(assets.last)
+    let date = Date(timeIntervalSince1970: 100)
+    store.record(latest, at: date, deferringFileAccess: true)
+    #expect(store.items.count == 5 && store.items.first?.lastViewed == date)
+    let reopened = RecentPhotoStore(defaults: fixture.defaults, fileReads: reader)
+    let photo = try #require(reopened.items.first)
+    #expect(photo.location.bookmark == nil && photo.collectionLocation?.bookmark != nil)
+    #expect(try photo.resolvedSourceURL().resolvingSymlinksInPath() == latest.url.resolvingSymlinksInPath())
+    try await waitForBookmark { gate.paths.count == 1 }
+    let opening = Task { try await ImageLibrary(fileReads: reader).scan(folder: fixture.root) }
+    try await waitForBookmark { await reader.stateSnapshot().queued == 5 }
+    gate.release.signal()
+    #expect(try await opening.value.count == 8)
+    try await waitForBookmark { store.items.allSatisfy { $0.location.bookmark != nil } }
+    #expect(gate.allOffMain)
+    #expect(gate.paths.count == 6, "Only the retained five photos need individual bookmarks")
+    #expect(gate.paths[1] == fixture.root, "Explicit opening outranks queued history enrichment")
+    #expect(store.items.first?.lastViewed == date, "A late bookmark must not roll back a newer visit")
+  }
+
+  @Test("개별 북마크 완성 전에도 이동한 폴더에서 다시 열고 삭제된 기록은 늦게 되살리지 않는다")
+  func deferredBookmarkFallbackAndRemoval() async throws {
+    let fixture = try Fixture()
+    defer { fixture.cleanup() }
+    let gate = BookmarkGate()
+    let reader = LibraryFileReadExecutor(beforeRead: { gate.read($0) })
+    let store = RecentPhotoStore(defaults: fixture.defaults, fileReads: reader)
+    let asset = try fixture.asset("original/photo.png")
+    store.recordFolder(url: asset.url.deletingLastPathComponent())
+    let safety = Task.detached { try await Task.sleep(for: .seconds(4)); gate.release.signal() }
+    defer { gate.release.signal(); safety.cancel(); store.clear() }
+    store.record(asset, deferringFileAccess: true)
+    try await waitForBookmark { gate.paths.count == 1 }
+    let moved = fixture.root.appendingPathComponent("moved", isDirectory: true)
+    try FileManager.default.moveItem(at: asset.url.deletingLastPathComponent(), to: moved)
+    let reopened = RecentPhotoStore(defaults: fixture.defaults, fileReads: reader)
+    let photo = try #require(reopened.items.first)
+    #expect(try photo.resolvedSourceURL().resolvingSymlinksInPath()
+      == moved.appendingPathComponent("photo.png").resolvingSymlinksInPath())
+    store.remove(id: photo.id)
+    gate.release.signal()
+    try await waitForBookmark { await reader.stateSnapshot().running == 0 }
+    #expect(store.items.isEmpty && RecentPhotoStore(defaults: fixture.defaults).items.isEmpty)
+  }
+
+  private func waitForBookmark(_ ready: () async -> Bool) async throws {
+    let deadline = ContinuousClock.now + .seconds(3)
+    while !(await ready()) {
+      try #require(ContinuousClock.now < deadline)
+      try await Task.sleep(for: .milliseconds(5))
+    }
+  }
+
+  private final class BookmarkGate: @unchecked Sendable {
+    let release = DispatchSemaphore(value: 0)
+    private let lock = NSLock()
+    private var recorded: [URL] = []
+    private var offMain = true
+    var paths: [URL] { lock.withLock { recorded } }
+    var allOffMain: Bool { lock.withLock { offMain } }
+    func read(_ urls: [URL]) {
+      let first = lock.withLock {
+        offMain = offMain && !Thread.isMainThread
+        recorded.append(contentsOf: urls)
+        return recorded.count == 1
+      }
+      if first { release.wait() }
+    }
   }
 
   @MainActor private struct Fixture {

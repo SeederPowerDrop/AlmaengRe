@@ -31,6 +31,13 @@ final class VideoPlaybackState: ObservableObject {
   private var seekToken = UUID()
   private var playWhenSeekCompletes = false
   private var hasReachedEnd = false
+  private var isRestartingRepeat = false
+  private var canRepeatAtEnd = false
+  var repeatsVideo = false {
+    didSet {
+      if repeatsVideo != oldValue { player.actionAtItemEnd = repeatsVideo ? .none : .pause }
+    }
+  }
 
   /// Owned by a SwiftUI task: changing files or leaving the view cancels this
   /// monitor, pauses audio and releases the old player item and its decode work.
@@ -107,6 +114,8 @@ final class VideoPlaybackState: ObservableObject {
   }
 
   func pause() {
+    canRepeatAtEnd = false
+    isRestartingRepeat = false
     playWhenSeekCompletes = false
     player.pause()
     if isPlaying { isPlaying = false }
@@ -122,9 +131,12 @@ final class VideoPlaybackState: ObservableObject {
     seek(seconds, resumePlayback: true)
   }
 
-  private func seek(_ seconds: Double, resumePlayback: Bool) {
+  private func seek(_ seconds: Double, resumePlayback: Bool, repeating: Bool = false) {
     guard let document, let item = player.currentItem, seconds.isFinite else { return }
-    pause()
+    if repeating {
+      isRestartingRepeat = true
+      player.pause()
+    } else { pause() }
     hasReachedEnd = false
     let time = min(document.durationSeconds, max(0, seconds))
     let currentGeneration = generation
@@ -146,10 +158,10 @@ final class VideoPlaybackState: ObservableObject {
         self.updateSteppingAvailability()
         let resume = finished && self.playWhenSeekCompletes
         self.playWhenSeekCompletes = false
-        if resume {
-          self.player.play()
-          self.synchronizePlayingState()
-        }
+        self.isRestartingRepeat = false
+        if resume { self.player.play() }
+        self.synchronizePlayingState()
+        if repeating && !finished && self.canRepeatAtEnd { self.finishPlayback(completionID: nil) }
       }
     }
   }
@@ -209,12 +221,20 @@ final class VideoPlaybackState: ObservableObject {
           // backwards. Each observer also captures the originating album token.
           guard let document = self.document,
             self.currentSeconds >= document.durationSeconds - max(0.05, 1 / max(1, document.nominalFrameRate)) else { return }
-          self.isPlaying = false
-          self.hasReachedEnd = true
-          self.completedSlideshowID = completionID
-          self.completedPlaybackCount += 1
+          if completionID == nil, self.repeatsVideo, self.canRepeatAtEnd, document.pixelWidth > 0 {
+            self.seek(0, resumePlayback: true, repeating: true)
+          } else { self.finishPlayback(completionID: completionID) }
         }
       }
+  }
+
+  private func finishPlayback(completionID: UUID?) {
+    canRepeatAtEnd = false
+    player.pause()
+    isPlaying = false
+    hasReachedEnd = true
+    completedSlideshowID = completionID
+    completedPlaybackCount += 1
   }
 
   private func observeFailure(_ item: AVPlayerItem, token: UUID) {
@@ -300,8 +320,12 @@ final class VideoPlaybackState: ObservableObject {
   }
 
   private func synchronizePlayingState() {
+    guard !isRestartingRepeat else { return }
     let playing = player.rate != 0
-    if playing, player.currentItem != nil { hasStartedCurrentItem = true }
+    if playing, player.currentItem != nil {
+      hasStartedCurrentItem = true
+      canRepeatAtEnd = true
+    }
     if isPlaying != playing { isPlaying = playing }
   }
 

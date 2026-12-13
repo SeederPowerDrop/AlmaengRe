@@ -3,11 +3,13 @@ import SwiftUI
 
 /// 폴더의 이미지를 창 가장자리에 세로 또는 가로로 보여 주는 썸네일 패널입니다.
 struct SidebarView: View {
+  @Environment(\.layoutDirection) private var layoutDirection
   @ObservedObject var store: AppStore
   let placement: ThumbnailPanelPlacement
   var panelWidth: CGFloat = 220
   @StateObject private var visibilityGate: OverviewRefinementGate
   @State private var appliedScrollRequest: SidebarScrollRequest?
+  @StateObject private var scrollGeometry = SidebarNativeScrollGeometry()
   private let observesNativeWindowVisibility: Bool
   private let onBitmapStateApplied: (@MainActor (ThumbnailBitmapStateEvent) -> Void)?
 
@@ -25,7 +27,7 @@ struct SidebarView: View {
 
   private var focusScrollRequest: SidebarScrollRequest {
     SidebarScrollRequest(focus: OverviewFocusScrollRequest(collectionRevision: store.assetOrderRevision,
-      assetID: store.currentAsset?.id), placement: placement)
+      assetID: store.currentAsset?.id), placement: placement, isRightToLeft: layoutDirection == .rightToLeft)
   }
 
   var body: some View {
@@ -51,6 +53,7 @@ struct SidebarView: View {
     .onDisappear {
       appliedScrollRequest = nil
       visibilityGate.stop()
+      scrollGeometry.stop()
     }
   }
 
@@ -65,9 +68,8 @@ struct SidebarView: View {
 
       ScrollViewReader { proxy in
         ScrollView(.vertical) {
-          LazyVStack(spacing: 4) {
-            thumbnailCells(width: 64, height: 52)
-          }
+          thumbnailCells(width: 64, height: 52)
+          .background { nativeScrollAnchor() }
           .viewerPadding(8)
         }
         .task(id: focusScrollRequest) { await revealCurrent(with: proxy) }
@@ -88,9 +90,8 @@ struct SidebarView: View {
 
       ScrollViewReader { proxy in
         ScrollView(.horizontal) {
-          LazyHStack(spacing: 6) {
-            thumbnailCells(width: 88, height: 58)
-          }
+          thumbnailCells(width: 88, height: 58)
+          .background { nativeScrollAnchor() }
           .viewerPadding(.horizontal, 10)
           .viewerPadding(.vertical, 8)
         }
@@ -136,57 +137,172 @@ struct SidebarView: View {
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  @ViewBuilder
   private func thumbnailCells(width: CGFloat, height: CGFloat) -> some View {
-    ForEach(OverviewIndexedAssets(store.assets), id: \.element.id) { index, asset in
-      let isSelected = store.selectedURLs.contains(asset.url)
-      let isCurrent = store.currentIndex == index
-      Button {
-        store.selectForBatch(index: index, modifiers: NSEvent.modifierFlags)
-      } label: {
-        Group {
-          if placement.isHorizontal {
-            VStack(alignment: .leading, spacing: 6) {
-              thumbnail(asset: asset, width: width, height: height, isSelected: isSelected)
+    SidebarThumbnailCells(store: store, assets: store.assets, revision: store.libraryRevision,
+      collectionRevision: store.assetOrderRevision, placement: placement, width: width, height: height,
+      visibilityGate: visibilityGate, scrollGeometry: scrollGeometry, onBitmapStateApplied: onBitmapStateApplied)
+      .equatable()
+  }
+
+  private func revealCurrent(with proxy: ScrollViewProxy) async {
+    let request = focusScrollRequest
+    await Task.yield()
+    guard !Task.isCancelled, focusScrollRequest == request,
+      appliedScrollRequest != request, let target = request.focus.assetID else { return }
+    if store.assets.count >= 512 {
+      // Never enter SwiftUI's whole-list URL lookup for a large panel. Two
+      // event-loop turns also let reordered rows acquire their final frames.
+      // Moving the native clip view forces immediate layout of new rows.
+      // Let visible tiles start first and coalesce key repeats. The task is
+      // cancelled on a new focus, so an old page cannot scroll the new one.
+      let followingPage = store.presentationMode == .viewer && store.visibleAssets.count > 1
+      if followingPage {
+        do { try await Task.sleep(for: scrollGeometry.pageRevealDelay()) } catch { return }
+      }
+      var moved = false
+      for pass in 0..<24 {
+        do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
+        guard !Task.isCancelled, focusScrollRequest == request,
+          store.assets.indices.contains(store.currentIndex), store.assets[store.currentIndex].id == target else { return }
+        if let exact = scrollGeometry.reveal(index: store.currentIndex, count: store.assets.count,
+          revision: request.focus.collectionRevision, horizontal: placement.isHorizontal,
+          isRightToLeft: request.isRightToLeft) {
+          if followingPage && !moved { scrollGeometry.didRevealPage() }
+          moved = true
+          if exact && pass > 0 { appliedScrollRequest = request; return }
+        }
+      }
+      if moved { appliedScrollRequest = request }
+      return
+    }
+    let animated = appliedScrollRequest?.focus.collectionRevision == request.focus.collectionRevision
+      && appliedScrollRequest?.placement == request.placement
+    appliedScrollRequest = request
+    if animated {
+      withAnimation(.easeOut(duration: 0.15)) {
+        proxy.scrollTo(target, anchor: .center)
+      }
+    } else {
+      var transaction = Transaction(animation: nil)
+      transaction.disablesAnimations = true
+      withTransaction(transaction) { proxy.scrollTo(target, anchor: .center) }
+    }
+  }
+
+  private func nativeScrollAnchor(index: Int? = nil) -> some View {
+    SidebarNativeScrollAnchor(geometry: scrollGeometry, revision: store.assetOrderRevision, index: index)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+  }
+}
+
+
+/// Keep list identity discovery independent from focus, selection and decoder
+/// notifications. Realized rows still observe the live store and visibility gate.
+private struct SidebarThumbnailCells: View, Equatable {
+  let store: AppStore
+  let assets: [ImageAsset]
+  let revision: UUID
+  let collectionRevision: UUID
+  let placement: ThumbnailPanelPlacement
+  let width: CGFloat
+  let height: CGFloat
+  let visibilityGate: OverviewRefinementGate
+  let scrollGeometry: SidebarNativeScrollGeometry
+  let onBitmapStateApplied: (@MainActor (ThumbnailBitmapStateEvent) -> Void)?
+
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.store === rhs.store && lhs.revision == rhs.revision && lhs.collectionRevision == rhs.collectionRevision
+      && lhs.placement == rhs.placement && lhs.width == rhs.width && lhs.height == rhs.height
+      && lhs.visibilityGate === rhs.visibilityGate && lhs.scrollGeometry === rhs.scrollGeometry
+  }
+
+  var body: some View {
+    // Keep the lazy container inside the equality boundary. Wrapping only its
+    // ForEach would turn that list into one opaque, eagerly realized child.
+    Group {
+      if placement.isHorizontal {
+        LazyHStack(spacing: 6) { cells }
+      } else {
+        LazyVStack(spacing: 4) { cells }
+      }
+    }
+  }
+
+  private var cells: some View {
+    ForEach(OverviewIndexedAssetIDs(assets)) { entry in
+      SidebarThumbnailRow(store: store, visibilityGate: visibilityGate, index: entry.offset, asset: assets[entry.offset],
+        collectionRevision: collectionRevision, placement: placement, width: width, height: height,
+        scrollGeometry: scrollGeometry, onBitmapStateApplied: onBitmapStateApplied)
+    }
+  }
+}
+
+private struct SidebarThumbnailRow: View {
+  @ObservedObject var store: AppStore
+  @ObservedObject var visibilityGate: OverviewRefinementGate
+  let index: Int
+  let asset: ImageAsset
+  let collectionRevision: UUID
+  let placement: ThumbnailPanelPlacement
+  let width: CGFloat
+  let height: CGFloat
+  let scrollGeometry: SidebarNativeScrollGeometry
+  let onBitmapStateApplied: (@MainActor (ThumbnailBitmapStateEvent) -> Void)?
+
+  var body: some View {
+    let isSelected = store.selectedURLs.contains(asset.url)
+    let isCurrent = store.currentIndex == index
+    Button {
+      store.selectForBatch(index: index, modifiers: NSEvent.modifierFlags)
+    } label: {
+      Group {
+        if placement.isHorizontal {
+          VStack(alignment: .leading, spacing: 6) {
+            thumbnail(asset: asset, width: width, height: height, isSelected: isSelected)
+            Text(asset.filename)
+              .font(ViewerUIMetrics.font(size: 10, weight: isCurrent ? .medium : .regular))
+              .lineLimit(1)
+              .truncationMode(.middle)
+              .frame(width: width, alignment: .leading)
+          }
+        } else {
+          HStack(spacing: 10) {
+            thumbnail(asset: asset, width: width, height: height, isSelected: isSelected)
+            VStack(alignment: .leading, spacing: 5) {
               Text(asset.filename)
-                .font(ViewerUIMetrics.font(size: 10, weight: isCurrent ? .medium : .regular))
+                .font(ViewerUIMetrics.font(size: 11, weight: isCurrent ? .semibold : .medium))
+                .foregroundStyle(.primary)
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .frame(width: width, alignment: .leading)
+              Text(verbatim: "\(asset.fileExtension.uppercased()) · \(asset.formattedFileSize)")
+                .font(ViewerUIMetrics.font(size: 10))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+              Text(verbatim: "\(index + 1)")
+                .font(ViewerUIMetrics.font(size: 10).monospacedDigit())
+                .foregroundStyle(.tertiary)
             }
-          } else {
-            HStack(spacing: 10) {
-              thumbnail(asset: asset, width: width, height: height, isSelected: isSelected)
-              VStack(alignment: .leading, spacing: 5) {
-                Text(asset.filename)
-                  .font(ViewerUIMetrics.font(size: 11, weight: isCurrent ? .semibold : .medium))
-                  .foregroundStyle(.primary)
-                  .lineLimit(1)
-                  .truncationMode(.middle)
-                Text(verbatim: "\(asset.fileExtension.uppercased()) · \(asset.formattedFileSize)")
-                  .font(ViewerUIMetrics.font(size: 10))
-                  .foregroundStyle(.secondary)
-                  .lineLimit(1)
-                Text(verbatim: "\(index + 1)")
-                  .font(ViewerUIMetrics.font(size: 10).monospacedDigit())
-                  .foregroundStyle(.tertiary)
-              }
-              .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
           }
         }
-        .viewerPadding(7)
-        .modifier(SidebarThumbnailRowSurface(isSelected: isSelected, isCurrent: isCurrent))
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
       }
-      .buttonStyle(.plain)
-      .contextMenu {
-        BatchAssetContextMenu(store: store, url: asset.url)
+      .viewerPadding(7)
+      .modifier(SidebarThumbnailRowSurface(isSelected: isSelected, isCurrent: isCurrent))
+      .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+    .buttonStyle(.plain)
+    .contextMenu {
+      BatchAssetContextMenu(store: store, url: asset.url)
+    }
+    .accessibilityLabel(asset.filename)
+    .accessibilityValue(L10n.text(isSelected ? "선택됨" : "선택 안 됨"))
+    .accessibilityAddTraits(isSelected ? .isSelected : [])
+    .help(asset.filename)
+    .background {
+      if isCurrent, store.assets.count >= 512 {
+        nativeScrollAnchor(index: index)
       }
-      .accessibilityLabel(asset.filename)
-      .accessibilityValue(L10n.text(isSelected ? "선택됨" : "선택 안 됨"))
-      .accessibilityAddTraits(isSelected ? .isSelected : [])
-      .help(asset.filename)
     }
   }
 
@@ -221,29 +337,18 @@ struct SidebarView: View {
     }
   }
 
-  private func revealCurrent(with proxy: ScrollViewProxy) async {
-    let request = focusScrollRequest
-    await Task.yield()
-    guard !Task.isCancelled, focusScrollRequest == request,
-      appliedScrollRequest != request, let target = request.focus.assetID else { return }
-    let animated = appliedScrollRequest?.focus.collectionRevision == request.focus.collectionRevision
-      && appliedScrollRequest?.placement == request.placement
-    appliedScrollRequest = request
-    if animated {
-      withAnimation(.easeOut(duration: 0.15)) {
-        proxy.scrollTo(target, anchor: .center)
-      }
-    } else {
-      var transaction = Transaction(animation: nil)
-      transaction.disablesAnimations = true
-      withTransaction(transaction) { proxy.scrollTo(target, anchor: .center) }
-    }
+
+  private func nativeScrollAnchor(index: Int) -> some View {
+    SidebarNativeScrollAnchor(geometry: scrollGeometry, revision: collectionRevision, index: index)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
   }
 }
 
 private struct SidebarScrollRequest: Equatable {
   let focus: OverviewFocusScrollRequest
   let placement: ThumbnailPanelPlacement
+  let isRightToLeft: Bool
 }
 
 /// 행의 호버 상태는 셀 안에 두어 커서 이동으로 전체 사진 목록을 갱신하지 않습니다.

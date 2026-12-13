@@ -89,6 +89,7 @@ final class OverviewThumbnailPreloader {
     let plan: OverviewThumbnailPreloadPlan
     let defersLoading: Bool
     let preparesVisiblePreviews: Bool
+    let preparesWholeFolder: Bool
   }
 
   private var request: Request?
@@ -129,9 +130,10 @@ final class OverviewThumbnailPreloader {
     let plan = OverviewThumbnailPreloadPlan.make(itemCount: assets.count,
       visibleIndices: anchor, previousVisibleIndices: Set(previous?.plan.visibleIndices ?? []),
       previousDirection: previous?.plan.direction ?? .forward)
+    let preparesWholeFolder = previous?.preparesWholeFolder ?? Self.canPrepareWholeFolder(assets)
     request = Request(assets: assets, visibleIndices: visible, libraryRevision: libraryRevision,
       maxPixelSize: pixels, plan: plan, defersLoading: defersLoading,
-      preparesVisiblePreviews: preparesVisiblePreviews)
+      preparesVisiblePreviews: preparesVisiblePreviews, preparesWholeFolder: preparesWholeFolder)
     generation &+= 1
     pendingRequest = !defersLoading && !plan.visibleIndices.isEmpty ? request : nil
 
@@ -176,8 +178,12 @@ final class OverviewThumbnailPreloader {
         let viewport = next.preparesVisiblePreviews ? next.plan.visibleIndices : []
         let remainingViewport = !next.preparesVisiblePreviews && next.visibleIndices.isEmpty
           ? next.plan.visibleIndices : []
-        let background = viewport + next.plan.nearbyIndices + next.plan.backgroundIndices
-          + remainingViewport
+        // Large collections must not become an unattended full-drive read and
+        // rolling disk-cache rewrite. Prepare only a bounded navigation window.
+        let nearby = next.preparesWholeFolder ? next.plan.nearbyIndices
+          : Self.boundedNearby(next.plan.nearbyIndices, assets: next.assets)
+        let distant = next.preparesWholeFolder ? next.plan.backgroundIndices : []
+        let background = viewport + nearby + distant + remainingViewport
         for index in background {
           let asset = next.assets[index]
           if asset.byteCount == 0 { continue }
@@ -195,6 +201,30 @@ final class OverviewThumbnailPreloader {
       // plan and is adopted after the one current decode finishes, avoiding a
       // stream of abandoned synchronous RAW decodes during scrolling.
     }
+  }
+
+  private static func canPrepareWholeFolder(_ assets: [ImageAsset]) -> Bool {
+    guard assets.count <= 512 else { return false }
+    var remaining: Int64 = 2 * 1_024 * 1_024 * 1_024
+    for asset in assets {
+      guard let bytes = asset.byteCount, bytes >= 0, bytes <= remaining else { return false }
+      remaining -= bytes
+    }
+    return true
+  }
+
+  private static func boundedNearby(_ indices: [Int], assets: [ImageAsset]) -> [Int] {
+    var result: [Int] = []
+    var remaining: Int64 = 256 * 1_024 * 1_024
+    for index in indices.prefix(96) {
+      let bytes = max(0, assets[index].byteCount ?? remaining)
+      // Allow one unusually large next file, still through the serial governor.
+      if !result.isEmpty && bytes > remaining { break }
+      result.append(index)
+      remaining = max(0, remaining - min(bytes, remaining))
+      if remaining == 0 { break }
+    }
+    return result
   }
 
   func stop(pipeline: any OverviewThumbnailPreloading) {

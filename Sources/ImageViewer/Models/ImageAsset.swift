@@ -1,5 +1,20 @@
 import Foundation
 
+extension URL {
+  /// The scanner already creates absolute file URLs. Rebuilding one with
+  /// standardizedFileURL can synchronously stat a mounted file to infer if
+  /// it is a directory, even when only a SwiftUI identifier is needed.
+  var viewerFileIdentityURL: URL {
+    guard baseURL == nil, absoluteString.hasPrefix("file:///Volumes/"),
+      !hasDirectoryPath, query == nil, fragment == nil else { return standardizedFileURL }
+    let path = self.path
+    guard !path.contains("//"), !path.contains("/./"), !path.contains("/../"),
+      !path.hasSuffix("/."), !path.hasSuffix("/..") else { return standardizedFileURL }
+    // Preserve Foundation's canonical escaping for identifiers from saved URLs.
+    return absoluteString.contains("%") ? URL(fileURLWithPath: path, isDirectory: false) : self
+  }
+}
+
 /// 폴더 안의 이미지 한 개를 나타내는 가벼운 값 타입입니다.
 ///
 /// 원본 픽셀은 이 모델에 넣지 않습니다. 수천 장을 읽어도 목록 자체가 메모리를
@@ -26,8 +41,8 @@ struct ImageAsset: Identifiable, Hashable, Sendable {
   var isAudio: Bool { archiveOrigin == nil && MediaFormatRegistry.isAudio(url) }
   var isPlaybackMedia: Bool { archiveOrigin == nil && MediaFormatRegistry.isPlaybackMedia(url) }
   var sessionID: String {
-    guard let archiveOrigin else { return url.standardizedFileURL.absoluteString }
-    return archiveOrigin.archiveURL.standardizedFileURL.absoluteString + "#" + archiveOrigin.entryPath
+    guard let archiveOrigin else { return url.viewerFileIdentityURL.absoluteString }
+    return archiveOrigin.archiveURL.viewerFileIdentityURL.absoluteString + "#" + archiveOrigin.entryPath
   }
   func replacingURL(_ url: URL) -> ImageAsset {
     ImageAsset(url: url, byteCount: byteCount, modificationDate: modificationDate,

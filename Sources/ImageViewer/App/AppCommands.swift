@@ -68,6 +68,9 @@ struct AppCommands: Commands {
       Button(L10n.text("열기…")) { store.chooseItems() }
         .keyboardShortcut(shortcuts.binding(for: .openFolder).menuShortcut)
         .disabled(!store.canOpenFolderFromTree)
+      Button(L10n.text("edited.save.title")) { store.presentEditedImageSave() }
+        .keyboardShortcut("s", modifiers: .command)
+        .disabled(!store.canSaveEditedImage)
       Button(L10n.text("home.show")) { store.showHome() }
         .disabled(!store.canShowHome)
       Button(L10n.text("home.resume")) { Task { await store.resumeWorkspace() } }

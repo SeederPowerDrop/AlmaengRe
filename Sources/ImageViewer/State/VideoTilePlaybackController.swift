@@ -41,6 +41,7 @@ final class VideoTilePlaybackController: ObservableObject {
   private var explicitSoundChoice: Bool?
   private var desiredPlaying = false
   private var lastCommand = VideoTilePlaybackCommand()
+  private var repeatsVideo = false
   private var slideshowPlaybackID: UUID?
   private var audioCommandSuppressedAfterSlideshow: VideoTilePlaybackCommand?
   private var monitor: Task<Void, Never>?
@@ -76,7 +77,7 @@ final class VideoTilePlaybackController: ObservableObject {
   func update(asset: ImageAsset, isMultiTile: Bool, isHovered: Bool,
     allowsPlayback: Bool, appIsActive: Bool,
     command: VideoTilePlaybackCommand = VideoTilePlaybackCommand(),
-    slideshowPlaybackID: UUID? = nil
+    slideshowPlaybackID: UUID? = nil, repeatsVideo: Bool = false
   ) {
     let changedFile = self.asset?.id != asset.id
       || self.asset?.byteCount != asset.byteCount
@@ -97,6 +98,9 @@ final class VideoTilePlaybackController: ObservableObject {
         || (commandChanged && command.mode == .playing) {
       stop()
     }
+    self.repeatsVideo = repeatsVideo && !asset.isAudio && slideshowPlaybackID == nil
+      && command.mode == .playing
+    playback?.repeatsVideo = self.repeatsVideo
     let regainingPlayback = !permitsPlayback && allowsPlayback && appIsActive
     permitsPlayback = allowsPlayback && appIsActive
     guard permitsPlayback else {
@@ -232,6 +236,7 @@ final class VideoTilePlaybackController: ObservableObject {
 
   private func start(_ asset: ImageAsset, autoplays: Bool) {
     let state = VideoPlaybackState()
+    state.repeatsVideo = repeatsVideo
     state.player.isMuted = isMultiTile && !isSoundEnabled
     desiredPlaying = autoplays
     let token = UUID()

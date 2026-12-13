@@ -884,3 +884,20 @@
 "cache.profile.detail.raw" = "大きなRAWを行き来するとき、高精細画像をより多く再利用します。";
 "cache.profile.budget" = "通常時のキャッシュ上限：高精細画像 %@ · サムネイル %@";
 "cache.profile.help" = "メモリは必要に応じて確保します。アプリ全体のメモリ上限ではありません。非アクティブ時やメモリ不足時には自動的に縮小します。原本の品質とディスクキャッシュ容量は変わりません。";
+"startup.restoreWorkspace" = "起動時に前回のフォルダを開く";
+"update.complete" = "アルメンRe %@ にアップデートしました";
+"update.summary.1.5.5" = "フォルダツリーからフォルダをコピー・移動したり、Finder に表示したりできます。起動時に前回のフォルダを開く設定も追加しました。";
+
+"edited.save.title" = "編集した画像を保存…";
+
+"edited.save.copy" = "別名で保存…";
+
+"edited.save.replace" = "元の画像を上書き";
+
+"edited.save.copyOnly" = "この画像の編集結果は別のファイルとして保存できます。";
+
+// Image editing history and unsaved changes
+"edited.undo" = "編集を元に戻す";
+"edited.unsaved.title" = "写真の変更を保存しますか？";
+"edited.unsaved.message" = "未保存の編集があります。保存を完了してから写真を移動します。";
+"edited.unsaved.discard" = "保存しない";

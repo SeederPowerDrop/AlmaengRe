@@ -187,7 +187,9 @@ final class OverviewFilterRevealTimingTests: XCTestCase {
       }
       // NSApplication may already have finished launching in another native
       // test. Start on the next real application turn in either case.
-      DispatchQueue.main.async { delegate.start() }
+      if ProcessInfo.processInfo.environment["IMAGEVIEWER_QA_TEST_CASE"] != "deep-layout" {
+        DispatchQueue.main.async { delegate.start() }
+      }
       application.run()
       guard let outcome = delegate.outcome else { throw FilterRevealTimingFailure("native_resize_run_returned_without_result") }
       try outcome.get()
@@ -374,11 +376,16 @@ private final class FilterRevealTimingRun {
     // The actual failure prepared the grid at six columns before a native
     // resize to three. Starting at the final narrow width omits that anchor
     // history. RootView also retains its real header and adjacent filmstrip.
-    let hostWidth: CGFloat = metadataScenario ? 1_728 : 953
+    // A non-overlay scroll bar occupies part of the window when a mouse
+    // is connected. Keep the same grid viewport and column history on both
+    // systems without changing the user's scroll bar preference.
+    let gutter: CGFloat = NSScroller.preferredScrollerStyle == .legacy
+      ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+    let hostWidth: CGFloat = (metadataScenario ? 1_728 : 953) + gutter
     let root: AnyView = metadataScenario
       ? AnyView(RootView(store: store, shortcuts: ShortcutStore(defaults: defaults),
         overviewPreloader: preloader, onOverviewBitmapStateApplied: bitmapObserver))
-      : AnyView(overview.frame(width: 953))
+      : AnyView(overview.frame(width: hostWidth))
     let host = NSHostingView(rootView: root.environment(\.displayScale, 2)
       .environment(\.layoutDirection, metadataScenario ? .leftToRight : .rightToLeft))
     let window = FilterRevealTestWindow(contentRect: NSRect(x: 20, y: 80, width: hostWidth,
@@ -386,6 +393,12 @@ private final class FilterRevealTimingRun {
       styleMask: [.titled, .resizable], backing: .buffered, defer: false)
     self.window = window
     window.isReleasedWhenClosed = false
+    if ProcessInfo.processInfo.environment["IMAGEVIEWER_EXTERNAL_NATIVE"] == "1" {
+      // The registered QA app can be launched while Codex occupies a full-screen
+      // Space. Keep actual activation/occlusion inputs; expose only this test window.
+      window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+      window.level = .floating
+    }
     window.title = "Synthetic overview filter timing regression"
     window.contentView = host
     window.makeKeyAndOrderFront(nil)
@@ -400,7 +413,7 @@ private final class FilterRevealTimingRun {
       throw FilterRevealTimingFailure("overview_scroll_missing")
     }
     self.scroll = scroll
-    let finalRootWidth: CGFloat = deepResizeScenario ? 1_728 : metadataScenario ? 1_194 : 953
+    let finalRootWidth: CGFloat = deepResizeScenario || !metadataScenario ? hostWidth : 1_194 + gutter
     let finalViewportWidth: CGFloat = deepResizeScenario ? 1_507 : metadataScenario ? 973 : 953
     let finalViewportHeight: CGFloat = deepResizeScenario ? 737 : metadataScenario ? 563.5 : 509.5
     if metadataScenario && !deepResizeScenario {
@@ -429,12 +442,19 @@ private final class FilterRevealTimingRun {
         && preloader.visibleIndices.contains(0)
     }
     if deepResizeScenario {
-      try require(abs(host.bounds.width - 1_728) < 1 && abs(host.bounds.height - calibratedRootHeight) < 1,
+      try require(abs(host.bounds.width - hostWidth) < 1 && abs(host.bounds.height - calibratedRootHeight) < 1,
         "deep_resize_wide_RootView_attachment_dimensions")
     }
-    try await wait("native_application_active") { NSApp.isActive && window.isVisible }
+    // Visible background photo windows are a supported workflow. Their real
+    // visibility governor admits cards too; require actual exposure, not focus
+    // stolen from another app. Never fabricate activity or occlusion inputs.
+    try await wait("native_window_exposed") {
+      window.isVisible && window.occlusionState.contains(.visible)
+    }
     try await Task.sleep(for: .milliseconds(300))
-    log("natural_layout_begin", fields: ["targetViewportWidth": finalViewportWidth,
+    log("natural_layout_begin", fields: ["appActive": NSApp.isActive,
+      "windowOcclusionVisible": window.occlusionState.contains(.visible),
+      "targetViewportWidth": finalViewportWidth,
       "targetViewportHeight": finalViewportHeight,
       "displayScale": 2, "thumbnailSize": 226.4, "forcedLayoutAfterAttachment": false,
       "sidebarWidth": metadataScenario ? 220 : 0, "emptyOrdinals": emptyIndices.sorted(),

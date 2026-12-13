@@ -37,6 +37,9 @@ struct ViewerCanvas: View {
       if frameLayout.isEditing && store.visibleAssets.count > 1 {
         ViewerFrameEditingBar(layout: frameLayout, count: store.visibleAssets.count)
       }
+      if store.isFocusMode {
+        FocusModeExitBar { store.exitFocusMode() }
+      }
       imageArea
         .environment(\.colorScheme, .dark)
       if !store.isFocusMode {
@@ -86,10 +89,11 @@ struct ViewerCanvas: View {
   @ViewBuilder private var videoControls: some View {
     if store.imagesPerPage == 1, let asset = store.currentAsset, asset.isPlaybackMedia {
       SingleMediaPlaybackControls(state: videoPlayback, asset: asset,
-        autoplay: $store.automaticallyPlaysSingleMedia,
+        autoplay: $store.automaticallyPlaysSingleMedia, repeatsVideo: $store.repeatsVideoPlayback,
         isEnabled: store.allowsVideoPlayback && !store.isSlideshowPlaying)
     } else {
-      VideoGridPlaybackControls(state: store.videoGridPlayback, visibleAssets: store.visibleAssets)
+      VideoGridPlaybackControls(state: store.videoGridPlayback, visibleAssets: store.visibleAssets,
+        repeatsVideo: $store.repeatsVideoPlayback, allowsRepeat: !store.isSlideshowPlaying)
         .disabled(!store.allowsVideoPlayback)
     }
   }
@@ -160,6 +164,7 @@ struct ViewerCanvas: View {
                   selectAsset(asset, modifiers: NSEvent.modifierFlags)
                 },
                 slideshowPlaybackID: store.slideshowVideoPlaybackID,
+                repeatsVideo: store.repeatsVideoPlayback && !store.isSlideshowPlaying,
                 onSlideshowFinished: { store.slideshowVideoFinished($0, playbackID: $1) },
                 onSlideshowFailed: { store.slideshowVideoFailed($0, playbackID: $1) })
             } else {
@@ -189,8 +194,6 @@ struct ViewerCanvas: View {
               },
               onPanGeometryChange: { store.updateViewerPanGeometry($1, for: $0) },
               isPanReference: asset.id == store.currentAsset?.id,
-              onExitFocus: store.isFocusMode && asset.id == visible.first?.id
-                ? { store.exitFocusMode() } : nil,
               onShowControls: store.isFocusMode && controlsDismissed && asset.id == visible.first?.id
                 ? {
                   withAnimation(.easeOut(duration: 0.16)) {
@@ -324,5 +327,33 @@ struct ViewerCanvas: View {
           store.navigatePage(value.translation.width < 0 ? 1 : -1)
         }
       }
+  }
+}
+
+/// A canvas-level exit stays reachable for photos, video, audio and empty slots,
+/// including when the floating playback/navigation controls are hidden.
+struct FocusModeExitBar: View {
+  let onExit: () -> Void
+
+  var body: some View {
+    HStack(spacing: 0) {
+      Button(action: onExit) {
+        Label("집중 보기 종료", systemImage: "xmark")
+          .font(ViewerUIMetrics.font(size: 12, weight: .semibold))
+      }
+      .buttonStyle(.bordered)
+      .controlSize(.small)
+      .fixedSize(horizontal: true, vertical: false)
+      .help("집중 보기 종료 (Esc)")
+      .accessibilityLabel("집중 보기 종료 (Esc)")
+      .accessibilityIdentifier("viewer.exitFocus")
+      Spacer(minLength: 0)
+    }
+    .viewerPadding(.horizontal, 10)
+    .viewerPadding(.vertical, 6)
+    .frame(maxWidth: .infinity)
+    .foregroundStyle(.white)
+    .background(ViewerTheme.canvas)
+    .environment(\.colorScheme, .dark)
   }
 }

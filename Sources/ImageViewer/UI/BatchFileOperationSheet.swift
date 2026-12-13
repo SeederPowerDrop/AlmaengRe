@@ -9,9 +9,12 @@ struct BatchFileOperationSheet: View {
   @Environment(\.locale) private var locale
 
   @State private var destinationFolder: URL?
+  @State private var operation: BatchFileOperation
+  @State private var transferOptions = BatchTransferOptions()
+  @State private var showsTransferDetails = false
   @State private var securityScopedFolder: URL?
   @State private var plan: BatchFileOperationPlan?
-  @State private var plannedFolder: URL?
+  @State private var plannedRequest: PreviewRequest?
   @State private var previewGeneration = UUID()
   @State private var isPlanning = false
   @State private var planningError: String?
@@ -24,16 +27,35 @@ struct BatchFileOperationSheet: View {
   @AppStorage("ImageViewer.FileOperationPreview.Sort.v1") private var previewSort = SelectedFilesPreviewSort.name
   @AppStorage("ImageViewer.FileOperationPreview.Ascending.v1") private var previewAscending = true
 
+  init(store: AppStore, request: BatchFileOperationRequest) {
+    self.store = store
+    self.request = request
+    _destinationFolder = State(initialValue: request.droppedFolder)
+    _operation = State(initialValue: request.operation)
+  }
+
+  private struct PreviewRequest: Equatable, Sendable {
+    let folder: URL?
+    let operation: BatchFileOperation
+    let options: BatchTransferOptions
+  }
+
+  private var previewRequest: PreviewRequest {
+    var options = transferOptions
+    if operation != .copy { options.conversion = nil }
+    return PreviewRequest(folder: destinationFolder, operation: operation, options: options)
+  }
+
   private var isRunning: Bool { operationTask != nil }
   private var operationKey: String {
-    switch request.operation {
+    switch operation {
     case .copy: "copy"
     case .move: "move"
     case .trash: "trash"
     }
   }
   private var symbol: String {
-    switch request.operation {
+    switch operation {
     case .copy: "doc.on.doc"
     case .move: "folder"
     case .trash: "trash"
@@ -54,12 +76,14 @@ struct BatchFileOperationSheet: View {
       if let result {
         resultView(result)
       } else {
-        Text(FileOperationsL10n.text(operationKey + ".help"))
-          .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        if request.droppedFolder != nil { transferForm }
+        else {
+          Text(FileOperationsL10n.text(operationKey + ".help"))
+            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+          if operation != .trash { destinationPicker }
+        }
 
-        if request.operation != .trash { destinationPicker }
-
-        SelectedFilesPreview(assets: request.assets, operation: request.operation,
+        SelectedFilesPreview(assets: request.assets, operation: operation,
           destinationNames: destinationNames, thumbnailPipeline: store.thumbnailPipeline,
           pipeline: store.pipeline, mode: $previewMode, sort: $previewSort, ascending: $previewAscending)
           .disabled(isRunning)
@@ -79,13 +103,75 @@ struct BatchFileOperationSheet: View {
     }
     .viewerPadding(20)
     .viewerFrame(minWidth: 620, idealWidth: 820, maxWidth: 1100, minHeight: 500, idealHeight: 640)
+    .environment(\.layoutDirection, L10n.languageIdentifier == "ar" ? .rightToLeft : .leftToRight)
     .interactiveDismissDisabled(isRunning)
     .accessibilityIdentifier("fileOperation.sheet")
-    .task(id: destinationFolder) { await updatePreview() }
+    .task(id: previewRequest) { await updatePreview(previewRequest) }
     .onDisappear {
       operationTask?.cancel()
       securityScopedFolder?.stopAccessingSecurityScopedResource()
     }
+  }
+
+  private var transferForm: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      destinationPicker
+      Picker(FileOperationsL10n.text("drop.operation"), selection: $operation) {
+        Text(FileOperationsL10n.text("copy.apply")).tag(BatchFileOperation.copy)
+        Text(FileOperationsL10n.text("move.apply")).tag(BatchFileOperation.move)
+      }
+      .pickerStyle(.segmented)
+      .accessibilityIdentifier("folderDrop.operation")
+      DisclosureGroup(FileOperationsL10n.text("drop.details"), isExpanded: $showsTransferDetails) {
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 10) { nameField; prefixField; suffixField }
+            .fixedSize(horizontal: true, vertical: false)
+          VStack(spacing: 6) { nameField; prefixField; suffixField }
+        }
+        .padding(.top, 8)
+        if operation == .copy && !request.assets.contains(where: \.isPlaybackMedia) && !ExportFormat.available.isEmpty {
+          Picker(FileOperationsL10n.text("drop.format"), selection: $transferOptions.conversion) {
+            Text(FileOperationsL10n.text("drop.keepFormat")).tag(nil as ExportFormat?)
+            ForEach(ExportFormat.available) { format in Text(format.title).tag(Optional(format)) }
+          }
+          .accessibilityIdentifier("folderDrop.format")
+        }
+        if previewRequest.options.conversion == nil {
+          Picker(L10n.text("확장자"), selection: $transferOptions.extensionMode) {
+            ForEach(BatchRenameOptions.ExtensionMode.allCases) { mode in Text(mode.title).tag(mode) }
+          }
+          .accessibilityIdentifier("folderDrop.extension")
+          if transferOptions.extensionMode == .custom {
+            TextField(L10n.text("확장자"), text: $transferOptions.customExtension)
+              .accessibilityIdentifier("folderDrop.customExtension")
+          }
+        } else {
+          Text(FileOperationsL10n.text("drop.conversionHint"))
+            .font(ViewerUIMetrics.font(.caption)).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+      }
+      .accessibilityIdentifier("folderDrop.details")
+    }
+    .disabled(isRunning)
+  }
+
+  private var nameField: some View {
+    TextField(L10n.text("새 이름"), text: $transferOptions.newName)
+      .frame(minWidth: 130, idealWidth: 200)
+      .accessibilityIdentifier("folderDrop.name")
+  }
+
+  private var prefixField: some View {
+    TextField(FileOperationsL10n.text("drop.prefix"), text: $transferOptions.prefix)
+      .frame(minWidth: 110, idealWidth: 170)
+      .accessibilityIdentifier("folderDrop.prefix")
+  }
+
+  private var suffixField: some View {
+    TextField(FileOperationsL10n.text("drop.suffix"), text: $transferOptions.suffix)
+      .frame(minWidth: 110, idealWidth: 170)
+      .accessibilityIdentifier("folderDrop.suffix")
   }
 
   private var destinationPicker: some View {
@@ -136,7 +222,7 @@ struct BatchFileOperationSheet: View {
           VStack(alignment: .leading, spacing: 3) {
             Label(entry.displayName, systemImage: "checkmark.circle.fill")
               .lineLimit(1).truncationMode(.middle)
-            if request.operation != .trash, let destination = entry.destinationURL {
+            if operation != .trash, let destination = entry.destinationURL {
               Text(destination.path).font(ViewerUIMetrics.font(.caption)).foregroundStyle(.secondary)
                 .lineLimit(2).truncationMode(.middle).textSelection(.enabled)
             }
@@ -173,10 +259,10 @@ struct BatchFileOperationSheet: View {
         Spacer()
         Button(FileOperationsL10n.text("action.cancel"), role: .cancel) { dismiss() }
           .keyboardShortcut(.cancelAction)
-        Button(FileOperationsL10n.text(operationKey + ".apply"),
-          role: request.operation == .trash ? .destructive : nil, action: apply)
+        Button(FileOperationsL10n.text(previewRequest.options.conversion != nil ? "drop.convertCopy" : operationKey + ".apply"),
+          role: operation == .trash ? .destructive : nil, action: apply)
           .keyboardShortcut(.defaultAction)
-          .disabled(isPlanning || planningError != nil || plan == nil || plannedFolder != destinationFolder)
+          .disabled(isPlanning || planningError != nil || plan == nil || plannedRequest != previewRequest)
           .accessibilityIdentifier("fileOperation.apply")
       }
     }
@@ -200,7 +286,7 @@ struct BatchFileOperationSheet: View {
     destinationFolder = folder
   }
 
-  private func updatePreview() async {
+  private func updatePreview(_ input: PreviewRequest) async {
     guard result == nil, !isRunning else { return }
     let generation = UUID()
     previewGeneration = generation
@@ -209,16 +295,15 @@ struct BatchFileOperationSheet: View {
     }
     plan = nil
     destinationNames = [:]
-    plannedFolder = nil
+    plannedRequest = nil
     planningError = nil
-    guard request.operation == .trash || destinationFolder != nil else { return }
+    guard input.operation == .trash || input.folder != nil else { return }
     isPlanning = true
-    let folder = destinationFolder
     let assets = request.assets
-    let operation = request.operation
     do {
       let worker = Task.detached(priority: .userInitiated) {
-        try BatchFileOperationPlanner.plan(assets: assets, operation: operation, destinationFolder: folder)
+        try BatchFileOperationPlanner.plan(assets: assets, operation: input.operation,
+          destinationFolder: input.folder, options: input.options)
       }
       let preview = try await withTaskCancellationHandler {
         try await worker.value
@@ -230,7 +315,7 @@ struct BatchFileOperationSheet: View {
       destinationNames = Dictionary(preview.entries.compactMap { entry in
         entry.destinationURL.map { (entry.sourceURL, $0.lastPathComponent) }
       }, uniquingKeysWith: { first, _ in first })
-      plannedFolder = folder
+      plannedRequest = input
     } catch {
       guard !Task.isCancelled, previewGeneration == generation else { return }
       planningError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
@@ -239,7 +324,7 @@ struct BatchFileOperationSheet: View {
 
   private func apply() {
     guard let plan, !isPlanning, !isRunning, result == nil, planningError == nil,
-      plannedFolder == destinationFolder else { return }
+      plannedRequest == previewRequest else { return }
     progress = 0
     cancellationRequested = false
     operationTask = Task {

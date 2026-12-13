@@ -390,6 +390,26 @@ struct ThumbnailDiskCacheTests {
     #expect(await cache.snapshot().hits == 3)
   }
 
+  @Test("같은 미리보기 재완료는 디스크에 다시 쓰지 않으며 외부 삭제 후에는 복구한다")
+  func avoidsDuplicateWrites() async throws {
+    let directory = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let cache = ThumbnailDiskCache(directory: directory)
+    let bitmap = try image()
+    await cache.store(bitmap, for: key(81))
+    let file = try #require(pngFiles(in: directory).first)
+    let before = try FileManager.default.attributesOfItem(atPath: file.path)
+    for _ in 0..<20 { await cache.store(bitmap, for: key(81)) }
+    let after = try FileManager.default.attributesOfItem(atPath: file.path)
+    let snapshot = await cache.snapshot()
+    #expect(snapshot.writes == 1 && snapshot.duplicateWritesAvoided == 20)
+    #expect(before[.modificationDate] as? Date == after[.modificationDate] as? Date)
+    try FileManager.default.removeItem(at: file)
+    await cache.store(bitmap, for: key(81))
+    #expect(await cache.image(for: key(81)) != nil)
+    #expect(await cache.snapshot().writes == 2)
+  }
+
   @Test("손상된 PNG는 삭제하고 다시 생성한 썸네일로 복구할 수 있다")
   func corruptEntryIsRemovedAndRepaired() async throws {
     let directory = try temporaryDirectory()

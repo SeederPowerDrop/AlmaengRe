@@ -17,16 +17,14 @@ struct RealRAWThumbnailTests {
     let environment = ProcessInfo.processInfo.environment
     let directory = URL(fileURLWithPath: try #require(environment["IMAGEVIEWER_RAW_DIRECTORY"]))
     let limit = Int(environment["IMAGEVIEWER_RAW_LIMIT"] ?? "18") ?? 18
-    let urls = try FileManager.default.contentsOfDirectory(at: directory,
-      includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey],
-      options: [.skipsHiddenFiles])
-      .filter { ImageFormatRegistry.cameraRAWExtensions.contains($0.pathExtension.lowercased()) }
-      .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-    let assets = try urls.compactMap { url -> ImageAsset? in
-      let values = try url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-      guard let size = values.fileSize, size > 0 else { return nil }
-      return ImageAsset(url: url, byteCount: Int64(size), modificationDate: values.contentModificationDate)
-    }.prefix(max(1, limit))
+    // Inventory is not the pixel workload. Reuse the production bulk scanner
+    // instead of statting all 56,000 neighboring JPEGs to choose 18 RAWs.
+    // Independent whole-list equivalence belongs to ExternalLargePhotoCorpusTests.
+    let listed = try await ImageLibrary().scan(folder: directory)
+    let assets = listed.filter {
+      ImageFormatRegistry.cameraRAWExtensions.contains($0.fileExtension) && ($0.byteCount ?? 0) > 0
+    }.sorted { $0.filename.localizedStandardCompare($1.filename) == .orderedAscending }
+      .prefix(max(1, limit))
     try #require(!assets.isEmpty)
     let governor = ImageResourceGovernor(mode: .comfortable, storageOverride: .internalSSD)
     let filmstrip = ThumbnailPipeline(governor: governor)

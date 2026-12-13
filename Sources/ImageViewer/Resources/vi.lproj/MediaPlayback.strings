@@ -37,3 +37,5 @@
 "overview.audio.file" = "Tệp âm thanh";
 "overview.video.preview.help" = "Di chuột lên nút phát để xem trước video không có tiếng. Di chuột ra để dừng.";
 "overview.audio.preview.help" = "Di chuột lên nút phát để nghe thử âm thanh. Di chuột ra để dừng.";
+"video.repeat" = "Phát lặp lại";
+"video.repeat.help" = "Phát lại từ đầu khi video hiện tại kết thúc.";

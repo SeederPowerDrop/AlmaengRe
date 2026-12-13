@@ -41,13 +41,6 @@ struct OverviewView: View {
       sortRevision: store.overviewSortRevealRevision, previewRevision: store.overviewPreviewRevealRevision)
   }
 
-  private func columns(for size: CGFloat) -> [GridItem] {
-    [
-      GridItem(
-        .adaptive(minimum: size + 14, maximum: (size + 14) * 1.35), spacing: 12)
-    ]
-  }
-
   var body: some View {
     VStack(spacing: 0) {
       GeometryReader { geometry in
@@ -63,47 +56,12 @@ struct OverviewView: View {
           isPreviewOpen: store.quickPreviewController != nil)
         ScrollViewReader { proxy in
           ScrollView {
-            LazyVGrid(columns: columns(for: size), spacing: 16) {
-              ForEach(OverviewIndexedAssets(store.assets), id: \.element.id) { index, asset in
-                OverviewThumbnailCell(store: store, index: index, asset: asset, size: size,
-                  isAdjustingSize: isAdjustingThumbnailSize,
-                  defersLoadingForOcclusion: refinementGate.isWindowSuppressed,
-                  defersRefinement: refinementGate.isDeferring,
-                  overviewRefinementGate: refinementGate,
-                  onBitmapStateApplied: onBitmapStateApplied,
-                  currentIndexForAsset: { assetID in
-                    cellFrames.assetIndexMap.index(for: assetID, in: store.assets,
-                      collectionRevision: store.assetOrderRevision)
-                  })
-                  .background {
-                    GeometryReader { cell in
-                      let contentFrame = cell.frame(in: .named(contentSpace))
-                      Color.clear
-                        .preference(key: OverviewCellFramesKey.self,
-                          value: isDragging || dragID != nil
-                            ? [asset.id: contentFrame] : [:])
-                        .preference(key: OverviewRealizedCellFramesKey.self,
-                          value: [collectionRevision: OverviewRealizedCellFrames(
-                            frames: [asset.id: contentFrame],
-                            capturedIndices: OverviewFocusRevealTrace.isEnabled ? [asset.id: index] : [:])])
-                        .preference(key: OverviewFocusedCellFrameKey.self,
-                          value: OverviewFocusRevealTrace.isEnabled && asset.id == scrollRequest.assetID
-                            ? [collectionRevision: cell.frame(in: .named(contentSpace))] : [:])
-                    }
-                    // Reattach only measurement when filtering/sorting reuses a
-                    // card at a different row. Its bitmap State keeps its URL ID.
-                    .id(OverviewCellMeasurementIdentity(assetID: asset.id,
-                      collectionRevision: collectionRevision))
-                  }
-                  .background {
-                    OverviewNativeCellGeometry(registry: nativeCellGeometry,
-                      assetID: asset.id, scope: nativeGeometryScope)
-                      .allowsHitTesting(false)
-                      .accessibilityHidden(true)
-                  }
-                  .id(asset.id)
-              }
-            }
+            OverviewAssetGrid(store: store, assets: store.assets, revision: store.libraryRevision,
+              scope: nativeGeometryScope, size: size, isAdjustingSize: isAdjustingThumbnailSize,
+              tracksMarquee: isDragging || dragID != nil, frameCache: cellFrames,
+              registry: nativeCellGeometry, contentSpace: contentSpace, gate: refinementGate,
+              onBitmapStateApplied: onBitmapStateApplied)
+              .equatable()
             .padding(18)
             .frame(minHeight: geometry.size.height, alignment: .top)
             .contentShape(Rectangle())
@@ -174,11 +132,6 @@ struct OverviewView: View {
               cellFrames.contentFrames = measured?.frames ?? [:]
               cellFrames.capturedIndices = measured?.capturedIndices ?? [:]
             }
-            // This is an after-layout wakeup, never a source of admission
-            // coordinates. SwiftUI can move native ancestors after individual
-            // representable frames and the document notification have settled.
-            // Join the existing native invalidation so both paths read once.
-            refinementGate.nativeContentAnchor?.nativeCellGeometryDidChange()
             traceReveal("content_frame_measurement")
           }
           .onChange(of: pixels) { _, _ in
@@ -234,7 +187,7 @@ struct OverviewView: View {
             } ?? false
             // A distant reveal need not animate through many intermediate
             // rows. Keep the familiar animation for nearby keyboard navigation.
-            let animated = sameCollection && nearby
+            let animated = sameCollection && nearby && store.assets.count < 5_000
             // A collection replacement cancels the selection session, while
             // its mouse-up can still be pending. Reveal the replacement once;
             // only same-collection focus changes stay blocked during a drag.
@@ -244,7 +197,12 @@ struct OverviewView: View {
             if let scroll = refinementGate.nativeScrollView,
               store.restoreOverviewScrollPosition(in: scroll) { return }
             traceReveal("will_scroll", requested: scrollRequest, extra: ["animated": animated])
-            scrollTo(target, with: proxy, animated: animated)
+            if store.assets.count >= 5_000 {
+              await revealLargeCollection(scrollRequest)
+              guard !Task.isCancelled, focusScrollRequest == scrollRequest else { return }
+            } else {
+              scrollTo(target, with: proxy, animated: animated)
+            }
             traceReveal("scroll_submitted", requested: scrollRequest, extra: ["animated": animated])
             onScrollRequestApplied?(scrollRequest, animated)
           }
@@ -346,7 +304,8 @@ struct OverviewView: View {
     }))
     thumbnailPreloader.update(assets: store.assets, visibleIndices: visibleIndices,
       libraryRevision: store.libraryRevision, maxPixelSize: pixels,
-      pipeline: store.thumbnailPipeline, defersLoading: isAdjustingThumbnailSize,
+      pipeline: store.thumbnailPipeline,
+      defersLoading: isAdjustingThumbnailSize || refinementGate.isWindowSuppressed,
       preparesVisiblePreviews: refinementGate.isWindowSuppressed)
   }
 
@@ -523,6 +482,129 @@ struct OverviewView: View {
       }
     }
   }
+
+  /// ScrollViewProxy can realize tens of thousands of dynamic URL-backed cells
+  /// while finding a distant ID. Jump by native row geometry, then center the
+  /// real card when the normal lazy-grid measurement arrives. No cell IDs or
+  /// retained bitmap State are reset, and no layout is forced for observation.
+  private func revealLargeCollection(_ request: OverviewFocusScrollRequest) async {
+    guard let target = request.assetID else { return }
+    for pass in 0..<24 {
+      do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
+      guard !Task.isCancelled, focusScrollRequest == request, store.quickPreviewController == nil,
+        store.assets.indices.contains(store.currentIndex), store.assets[store.currentIndex].id == target else { return }
+      guard let scroll = refinementGate.nativeScrollView, let document = scroll.documentView,
+        let viewport = refinementGate.nativeContentAnchor?.currentViewportGeometry() else { continue }
+      var exact = false
+      let center: CGFloat
+      if cellFrames.contentFramesRevision == request.collectionRevision,
+        let frame = cellFrames.contentFrames[target], frame.height > 0 {
+        center = viewport.documentFrame(for: frame).midY
+        exact = true
+      } else {
+        let columns = max(1, store.overviewColumnCount)
+        let rows = max(1, (store.assets.count + columns - 1) / columns)
+        let row = store.currentIndex / columns
+        let stride = max(1, (document.bounds.height - 36 + 16) / CGFloat(rows))
+        let logicalCenter = 18 + CGFloat(row) * stride + max(1, stride - 16) / 2
+        center = document.isFlipped ? document.bounds.minY + logicalCenter : document.bounds.maxY - logicalCenter
+      }
+      guard center.isFinite else { continue }
+      var proposed = scroll.contentView.bounds
+      proposed.origin.y = center - proposed.height / 2
+      let origin = scroll.contentView.constrainBoundsRect(proposed).origin
+      if abs(origin.y - scroll.contentView.bounds.origin.y) > 0.25 {
+        scroll.contentView.scroll(to: origin)
+        scroll.reflectScrolledClipView(scroll.contentView)
+      }
+      if exact && pass > 0 { return }
+    }
+  }
+}
+
+/// Only collection/layout changes reach ForEach. Selection, viewport and loading
+/// notifications still reach the realized cards, without walking all 55k IDs.
+/// No per-position IDs or bitmap State resets are introduced.
+private struct OverviewAssetGrid: View, Equatable {
+  let store: AppStore
+  let assets: [ImageAsset]
+  let revision: UUID
+  let scope: OverviewNativeCellGeometryScope
+  let size: CGFloat
+  let isAdjustingSize: Bool
+  let tracksMarquee: Bool
+  let frameCache: OverviewCellFrameCache
+  let registry: OverviewNativeCellGeometryRegistry
+  let contentSpace: Namespace.ID
+  let gate: OverviewRefinementGate
+  let onBitmapStateApplied: (@MainActor (ThumbnailBitmapStateEvent) -> Void)?
+
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.store === rhs.store && lhs.revision == rhs.revision && lhs.scope == rhs.scope
+      && lhs.size == rhs.size && lhs.isAdjustingSize == rhs.isAdjustingSize
+      && lhs.tracksMarquee == rhs.tracksMarquee && lhs.frameCache === rhs.frameCache
+      && lhs.registry === rhs.registry && lhs.contentSpace == rhs.contentSpace && lhs.gate === rhs.gate
+  }
+
+  var body: some View {
+    LazyVGrid(columns: [GridItem(.adaptive(minimum: size + 14, maximum: (size + 14) * 1.35), spacing: 12)], spacing: 16) {
+      ForEach(OverviewIndexedAssetIDs(assets)) { entry in
+        OverviewGridCard(store: store, gate: gate, index: entry.offset, asset: assets[entry.offset], size: size,
+          isAdjustingSize: isAdjustingSize, tracksMarquee: tracksMarquee, scope: scope,
+          frameCache: frameCache, registry: registry, contentSpace: contentSpace,
+          onBitmapStateApplied: onBitmapStateApplied)
+      }
+    }
+  }
+}
+
+/// Observations are bounded by realized cards. An unchanged collection host
+/// never suppresses selected borders, ordinals, source versions or quiet work.
+private struct OverviewGridCard: View {
+  @ObservedObject var store: AppStore
+  @ObservedObject var gate: OverviewRefinementGate
+  let index: Int
+  let asset: ImageAsset
+  let size: CGFloat
+  let isAdjustingSize: Bool
+  let tracksMarquee: Bool
+  let scope: OverviewNativeCellGeometryScope
+  let frameCache: OverviewCellFrameCache
+  let registry: OverviewNativeCellGeometryRegistry
+  let contentSpace: Namespace.ID
+  let onBitmapStateApplied: (@MainActor (ThumbnailBitmapStateEvent) -> Void)?
+
+  var body: some View {
+    OverviewThumbnailCell(store: store, index: index, asset: asset, size: size,
+      isAdjustingSize: isAdjustingSize, defersLoadingForOcclusion: gate.isWindowSuppressed,
+      defersRefinement: gate.isDeferring, overviewRefinementGate: gate,
+      overviewQuietRevision: gate.quietRevision,
+      onBitmapStateApplied: onBitmapStateApplied,
+      currentIndexForAsset: { id in
+        frameCache.assetIndexMap.index(for: id, in: store.assets, collectionRevision: store.assetOrderRevision)
+      })
+      .background {
+        GeometryReader { cell in
+          let frame = cell.frame(in: .named(contentSpace))
+          Color.clear
+            .preference(key: OverviewCellFramesKey.self, value: tracksMarquee ? [asset.id: frame] : [:])
+            .preference(key: OverviewRealizedCellFramesKey.self,
+              value: OverviewFocusRevealTrace.isEnabled
+                ? [scope.collectionRevision: OverviewRealizedCellFrames(frames: [asset.id: frame],
+                    capturedIndices: [asset.id: index])] : [:])
+            .background {
+              OverviewNativeCellGeometry(registry: registry, assetID: asset.id, scope: scope,
+                layoutFrame: frame)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            .preference(key: OverviewFocusedCellFrameKey.self,
+              value: OverviewFocusRevealTrace.isEnabled && asset.id == store.currentAsset?.id
+                ? [scope.collectionRevision: frame] : [:])
+        }
+        .id(OverviewCellMeasurementIdentity(assetID: asset.id, collectionRevision: scope.collectionRevision))
+      }
+  }
 }
 
 /// Both URL order and focus matter: metadata enrichment leaves the collection
@@ -545,19 +627,22 @@ private struct OverviewCellMeasurementIdentity: Hashable {
   let collectionRevision: UUID
 }
 
-/// Preserve the asset array's copy-on-write storage instead of materializing
-/// hundreds of index/asset pairs whenever selection, hover or scrolling changes.
-/// Indices still follow the current filtered/sorted collection and card identity
-/// remains the file identity used by ScrollViewReader and lazy-cell state.
-struct OverviewIndexedAssets: RandomAccessCollection {
+/// Identity discovery only copies a URL and index, not ImageAsset's metadata,
+/// archive leases and sort state through a nested key path for every file.
+/// The complete asset is read only when SwiftUI realizes that card. Both this
+/// collection and the content closure share the immutable COW array snapshot.
+struct OverviewIndexedAssetIDs: RandomAccessCollection {
   typealias Index = Int
-  typealias Element = (offset: Int, element: ImageAsset)
+  struct Element: Identifiable {
+    let offset: Int
+    let id: URL
+  }
   private let assets: [ImageAsset]
 
   init(_ assets: [ImageAsset]) { self.assets = assets }
   var startIndex: Int { assets.startIndex }
   var endIndex: Int { assets.endIndex }
-  subscript(position: Int) -> Element { (position, assets[position]) }
+  subscript(position: Int) -> Element { Element(offset: position, id: assets[position].id) }
 }
 
 /// Rebuild once when URL order changes, then map only the measured identities.
@@ -850,12 +935,26 @@ private struct OverviewRealizedCellFramesKey: PreferenceKey {
 /// scroll updates do not repeatedly invalidate the grid through AppStore.
 @MainActor
 final class OverviewRefinementGate: ObservableObject {
-  private struct DisplayState {
+  private struct DisplayState: Equatable {
     var isDeferring = false
     var isWindowSuppressed = false
     var quietRevision: UInt64 = 0
   }
-  @Published private var displayState = DisplayState()
+  // AppKit can deliver bounds changes inside SwiftUI's layout pass. Stop
+  // admission immediately, but invalidate realized cards once after layout.
+  @Published private var publishedState = DisplayState()
+  private var publicationPending = false
+  private var displayState = DisplayState() {
+    didSet {
+      guard displayState != oldValue, !publicationPending else { return }
+      publicationPending = true
+      DispatchQueue.main.async { [weak self] in
+        guard let self else { return }
+        self.publicationPending = false
+        if self.publishedState != self.displayState { self.publishedState = self.displayState }
+      }
+    }
+  }
   var isDeferring: Bool { displayState.isDeferring || displayState.isWindowSuppressed }
   var isWindowSuppressed: Bool { displayState.isWindowSuppressed }
   var quietRevision: UInt64 { displayState.quietRevision }

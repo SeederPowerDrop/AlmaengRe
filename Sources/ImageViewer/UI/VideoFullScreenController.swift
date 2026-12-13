@@ -41,6 +41,7 @@ final class VideoFullScreenController: NSWindowController, NSWindowDelegate {
     window.collectionBehavior = [.fullScreenPrimary]
     super.init(window: window)
     playback.player.isMuted = isMuted
+    playback.repeatsVideo = !asset.isAudio && store?.repeatsVideoPlayback == true
     playback.$isSoundEnabled.dropFirst()
       .receive(on: RunLoop.main)
       .sink { [weak self] enabled in
@@ -205,6 +206,7 @@ private struct FullScreenVideoContent: View {
         Spacer(minLength: 16)
         if let study = playback.study { VideoStudyControls(session: study) }
         if let store {
+          if !asset.isAudio { FullScreenVideoRepeatButton(store: store, playback: playback) }
           FullScreenPhotoMarkControls(store: store, asset: asset)
         }
         Button(action: onClose) {
@@ -232,6 +234,18 @@ private struct FullScreenVideoContent: View {
     }
     .background(.black)
     .environment(\.colorScheme, .dark)
+  }
+}
+
+private struct FullScreenVideoRepeatButton: View {
+  @ObservedObject var store: AppStore
+  let playback: VideoPlaybackState
+
+  var body: some View {
+    VideoRepeatButton(isEnabled: $store.repeatsVideoPlayback)
+      .onChange(of: store.repeatsVideoPlayback, initial: true) { _, enabled in
+        playback.repeatsVideo = enabled
+      }
   }
 }
 

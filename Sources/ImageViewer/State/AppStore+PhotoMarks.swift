@@ -93,14 +93,16 @@ extension AppStore {
   }
 
   func beginTrackingViewerPresentation() {
+    guard !tracksViewerPresentation else { return }
     tracksViewerPresentation = true
-    objectWillChange.send()
+    if isPhotoMarking { objectWillChange.send() }
   }
 
   func endTrackingViewerPresentation() {
+    guard tracksViewerPresentation || !viewerPresentedAssets.isEmpty else { return }
     tracksViewerPresentation = false
     viewerPresentedAssets.removeAll()
-    objectWillChange.send()
+    if isPhotoMarking { objectWillChange.send() }
   }
 
   /// A retained frame can still belong to the previous request. Only mark a
@@ -111,13 +113,18 @@ extension AppStore {
         Self.matchesPresentedAsset(visibleAssets[slot], requestedAsset) else { return }
     }
     if let asset {
-      viewerPresentedAssets[slot] = PresentedAssetVersion(asset)
+      let version = PresentedAssetVersion(asset)
+      guard viewerPresentedAssets[slot] != version else { return }
+      viewerPresentedAssets[slot] = version
     } else {
       if let requestedAsset, let previous = viewerPresentedAssets[slot],
         previous != PresentedAssetVersion(requestedAsset) { return }
-      viewerPresentedAssets.removeValue(forKey: slot)
+      guard viewerPresentedAssets.removeValue(forKey: slot) != nil else { return }
     }
-    objectWillChange.send()
+    // Keep the exact presentation ledger in every mode. Only classification
+    // controls read it in their UI; ordinary decoded frames need no whole-store
+    // invalidation (and no incidental session save) for each displayed tile.
+    if isPhotoMarking { objectWillChange.send() }
   }
 
   private static func matchesPresentedAsset(_ lhs: ImageAsset, _ rhs: ImageAsset) -> Bool {

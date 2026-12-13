@@ -43,3 +43,6 @@
 
 "share.toolbar" = "Chia sẻ";
 "export.toolbar" = "Chuyển đổi và xuất…";
+
+"drag.help" = "Kéo các tệp đã chọn sang ứng dụng khác. Trong chế độ xem nhiều ảnh, giữ Option để kéo từ ảnh đã thu phóng.";
+"drag.unavailable" = "Không thể kéo các tệp đã chọn. Hãy giải nén các mục trong kho lưu trữ trước và kiểm tra quyền truy cập tệp gốc.";

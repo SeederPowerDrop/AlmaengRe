@@ -102,8 +102,8 @@ struct ImageFocusInputTests {
     let zoom = store.zoom
     store.toggleImageFocus(on: store.currentAsset)
     #expect(store.isFocusMode && store.zoom == zoom && store.panOffset == CGSize(width: 10, height: 20))
-    store.toggleImageFocus()
-    #expect(!store.isFocusMode)
+    store.exitFocusMode()
+    #expect(!store.isFocusMode && store.zoom == zoom && store.panOffset == CGSize(width: 10, height: 20))
     store.toggleImageFocus(on: store.assets[1])
     #expect(store.isFocusMode && store.currentIndex == 1)
     #expect(store.handleEscapeKey() && !store.isFocusMode)

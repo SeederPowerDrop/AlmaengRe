@@ -163,7 +163,7 @@ struct AdvancedEditingControls: View {
           .formatted(.number.precision(.fractionLength(percent ? 0 : 2))) + (percent ? " %" : suffix))
           .monospacedDigit().foregroundStyle(.secondary)
       }
-      Slider(value: value, in: range).accessibilityLabel(L10n.text(title))
+      Slider(value: value, in: range, onEditingChanged: store.setAdjustmentGesture).accessibilityLabel(L10n.text(title))
     }
   }
 

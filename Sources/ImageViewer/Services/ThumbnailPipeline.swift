@@ -79,23 +79,59 @@ enum ThumbnailBitmapDecoder {
       let limit = sourcePixels > 0 ? min(sourcePixels, requested) : requested
       try Task.checkCancellation()
       var image = try embeddedThumbnail(in: source, maxPixelSize: limit)
+      // The sidebar requests a 256 px bucket. A 320 px embedded bitmap can
+      // satisfy it without occupying a worker with full RAW development.
+      // Larger exact requests still go through the normal source decoder.
+      if image == nil, isCameraRAW, allowsUndersizedPreview || limit <= SamsungDNGPreview.width {
+        image = try SamsungDNGPreview.image(url: sourceURL, properties: properties)
+      }
       let hasEnoughPixels = image.map { max($0.width, $0.height) >= limit } ?? false
       if image == nil || (!allowsUndersizedPreview && !hasEnoughPixels) {
         guard !isCameraRAW || !allowsUndersizedPreview else { return nil }
         try Task.checkCancellation()
-        image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-          kCGImageSourceCreateThumbnailFromImageAlways: true,
-          kCGImageSourceCreateThumbnailWithTransform: true,
-          kCGImageSourceThumbnailMaxPixelSize: limit,
-          kCGImageSourceShouldCacheImmediately: true,
-          kCGImageSourceShouldAllowFloat: false,
-        ] as CFDictionary)
+        image = generatedThumbnail(in: source, limit: limit)
       }
       try Task.checkCancellation()
       guard let image, let bitmap = rasterized(image, maxPixelSize: requested) else { return nil }
       try Task.checkCancellation()
       return bitmap.image
     }
+  }
+
+  private static func generatedThumbnail(in source: CGImageSource, limit: Int) -> CGImage? {
+    CGImageSourceCreateThumbnailAtIndex(source, 0, [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceThumbnailMaxPixelSize: limit,
+      kCGImageSourceShouldCacheImmediately: true,
+      kCGImageSourceShouldAllowFloat: false,
+    ] as CFDictionary)
+  }
+
+  /// Short first pass for JPEG and DNG only. Avoid reading metadata when the
+  /// oriented embedded image succeeds. Keep the same source open for JPEG repair.
+  static func viewerThumbnail(url: URL, pixelSize: Int, fallbackDelay: Int)
+    async throws -> (image: CGImage, embedded: Bool)?
+  {
+    try Task.checkCancellation()
+    let source = CGImageSourceCreateWithURL(url as CFURL,
+      [kCGImageSourceShouldCache: false] as CFDictionary)
+    let isDNG = url.pathExtension.lowercased() == "dng"
+    if let source {
+      var image = try embeddedThumbnail(in: source, maxPixelSize: pixelSize)
+      if image == nil, isDNG {
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        image = try SamsungDNGPreview.image(url: url, properties: properties)
+      }
+      if let image, let bitmap = rasterized(image, maxPixelSize: pixelSize) {
+        return (bitmap.image, true)
+      }
+    }
+    if fallbackDelay > 0 { try await Task.sleep(for: .milliseconds(fallbackDelay)) }
+    try Task.checkCancellation()
+    guard let source, !isDNG, let image = generatedThumbnail(in: source, limit: pixelSize),
+      let bitmap = rasterized(image, maxPixelSize: pixelSize) else { return nil }
+    return (bitmap.image, false)
   }
 
   /// This operation never generates missing previews. Keep the flags together so
@@ -204,7 +240,7 @@ struct ThumbnailCacheKey: Hashable, Sendable {
   }
 
   init(asset: ImageAsset, pixelSize: Int, isBrowsingPreview: Bool = false) {
-    fileURL = asset.url.standardizedFileURL
+    fileURL = asset.url.viewerFileIdentityURL
     byteCount = asset.byteCount
     modificationDate = asset.modificationDate
     self.pixelSize = pixelSize
@@ -289,7 +325,13 @@ struct ThumbnailMemoryCache {
     isSpeculative: Bool = false) {
     let (cost, overflow) = image.bytesPerRow.multipliedReportingOverflow(by: image.height)
     guard !overflow, cost > 0, cost <= byteLimit else { return }
-    if isSpeculative {
+    // Joined requests can publish the very same image again after the worker returns.
+    if entries[key]?.image === image {
+      accessClock &+= 1
+      entries[key]?.lastAccess = accessClock
+      return
+    }
+    if isSpeculative && totalBytes > byteLimit - cost {
       let protectedBytes = entries.filter { $0.key != key && visibleSources.contains($0.key.sourceVersion) }
         .values.reduce(0) { $0 + $1.cost }
       guard protectedBytes <= byteLimit - cost else { return }
@@ -488,7 +530,8 @@ actor ThumbnailPipeline {
   /// Small, promptly scheduled frames let fast navigation keep presenting images.
   /// Sharing the thumbnail cache preserves the same strict app-wide byte budget.
   func browsingThumbnail(for asset: ImageAsset, maxPixelSize: Int = 512,
-    preciseRAWFallbackPixelSize: Int? = nil
+    preciseRAWFallbackPixelSize: Int? = nil, priority: ImageWorkPriority = .interactivePreview,
+    prefersEmbeddedViewerPreview: Bool = false
   ) async throws -> CGImage {
     try Task.checkCancellation()
     if asset.isAudio {
@@ -505,27 +548,38 @@ actor ThumbnailPipeline {
     // Both video surfaces decode the same bounded first frame. Join the exact
     // request so overlapping callers share one decoder and one resident bitmap.
     if asset.isVideo {
-      return try await thumbnail(for: asset, maxPixelSize: pixelSize, priority: .interactivePreview)
+      return try await thumbnail(for: asset, maxPixelSize: pixelSize, priority: priority)
     }
     let fallbackPixelSize = preciseRAWFallbackPixelSize.flatMap { requested -> Int? in
       guard ImageFormatRegistry.cameraRAWExtensions.contains(asset.fileExtension) else { return nil }
       return Self.pixelBucket(min(1_024, max(pixelSize, requested)))
     }
+    let viewerPreview = prefersEmbeddedViewerPreview && priority == .interactivePreview
+      && pixelSize <= 512 && fallbackPixelSize == nil && ["jpg", "jpeg", "dng"].contains(asset.fileExtension)
     // An embedded camera preview may be smaller than the requested bound. Keep
     // that result distinct from exact-quality thumbnails used by the overview.
     let generation = cacheGeneration
-    let generated = try await governor.value(
+    let generated = try await governor.pacedValue(
       for: ImageResourceWorkKey(namespace: browsingNamespace,
         key: WorkKey(thumbnail: key, generation: generation)),
-      url: url, priority: .interactivePreview
-    ) { _ in
+      url: url, priority: priority, triesEmbeddedPreview: viewerPreview
+    ) { _, fallbackDelay in
       if let cached = await self.cachedThumbnail(for: key, generation: generation) { return cached }
       if let cached = await self.restoreFromDisk(for: key, generation: generation,
         allowsSmaller: true) { return cached }
-      if let image = try ThumbnailBitmapDecoder.browsingThumbnail(
+      if viewerPreview {
+        if let result = try await ThumbnailBitmapDecoder.viewerThumbnail(url: url,
+          pixelSize: pixelSize, fallbackDelay: fallbackDelay) {
+          // Don't serialize PNG encoding of transient embedded frames ahead of
+          // the next visible tile. Keep normal persistence for costly fallbacks.
+          return try await self.remember(result.image, for: key, generation: generation,
+            persistsToDisk: !result.embedded)
+        }
+      } else if let image = try ThumbnailBitmapDecoder.browsingThumbnail(
         sourceURL: url, maxPixelSize: pixelSize)
       {
-        return try await self.remember(image, for: key, generation: generation)
+        return try await self.remember(image, for: key, generation: generation,
+        isSpeculative: priority == .prefetch)
       }
       if let fallbackPixelSize {
         // No embedded first bitmap exists. An opted-in unedited SDR overview
@@ -555,7 +609,8 @@ actor ThumbnailPipeline {
       let generated = try await request.value()
       let image = try ThumbnailBitmapDecoder.validatedThumbnail(
         generated.image, sourceURL: url, maxPixelSize: pixelSize)
-      return try await self.remember(image, for: key, generation: generation)
+      return try await self.remember(image, for: key, generation: generation,
+        isSpeculative: priority == .prefetch)
     }
     try Task.checkCancellation()
     return generated.image
@@ -646,24 +701,33 @@ actor ThumbnailPipeline {
   }
 
   private func remember(_ image: CGImage, for key: ThumbnailCacheKey, generation: UInt64,
-    retainsInMemory: Bool = true, isSpeculative: Bool = false, storesCompactPreview: Bool = true)
+    retainsInMemory: Bool = true, isSpeculative: Bool = false, storesCompactPreview: Bool = true,
+    persistsToDisk: Bool = true)
     async throws -> GeneratedThumbnail
   {
     try Task.checkCancellation()
     if cacheGeneration == generation {
       if retainsInMemory { cache.insert(image, for: key, isSpeculative: isSpeculative) }
+      guard persistsToDisk else { return GeneratedThumbnail(image: image) }
       let diskGeneration = await diskCache?.generationToken()
       guard cacheGeneration == generation else { return GeneratedThumbnail(image: image) }
       // Await one serial disk writer inside the governed job. No unbounded write queue.
       await diskCache?.store(image, for: key, generation: diskGeneration)
-      // Keep a compact copy in its own tier as well. Otherwise a long tour could
-      // evict an old detailed entry before that photo ever received a small preview.
-      if storesCompactPreview, cacheGeneration == generation, diskCache != nil, !key.isBrowsingPreview,
+      // A browsing lookup can also use an exact entry. Don't rasterize,
+      // encode and write a second identical PNG for a 256 px sidebar image.
+      // Keep the compact fallback if the exact tier is disabled or full.
+      var needsCompactCopy = storesCompactPreview && !key.isBrowsingPreview
+      if needsCompactCopy, let diskCache, key.pixelSize == 256 {
+        try Task.checkCancellation()
+        needsCompactCopy = !(await diskCache.contains(for: key))
+      }
+      try Task.checkCancellation()
+      if needsCompactCopy, let diskCache, cacheGeneration == generation,
         let compact = ThumbnailBitmapDecoder.rasterized(image, maxPixelSize: 256)?.image {
         let compactKey = ThumbnailCacheKey(asset: ImageAsset(url: key.fileURL,
           byteCount: key.byteCount, modificationDate: key.modificationDate),
           pixelSize: 256, isBrowsingPreview: true)
-        await diskCache?.store(compact, for: compactKey, generation: diskGeneration)
+        await diskCache.store(compact, for: compactKey, generation: diskGeneration)
       }
     }
     try Task.checkCancellation()
@@ -865,7 +929,7 @@ actor ThumbnailPipeline {
     return true
   }
 
-  func prefetch(assets: [ImageAsset], maxPixelSize: Int) async {
+  func prefetch(assets: [ImageAsset], maxPixelSize: Int, usesBrowsingPreview: Bool = false) async {
     guard let first = assets.first else { return }
     let initial = await governor.limits(for: first.url)
     guard initial.permitsSpeculation else { return }
@@ -875,7 +939,11 @@ actor ThumbnailPipeline {
         try Task.checkCancellation()
         let current = await governor.limits(for: asset.url)
         guard current.permitsSpeculation, index < current.prefetchCount else { return }
-        _ = try? await thumbnail(for: asset, maxPixelSize: maxPixelSize, priority: .prefetch)
+        if usesBrowsingPreview {
+          _ = try? await browsingThumbnail(for: asset, maxPixelSize: maxPixelSize, priority: .prefetch)
+        } else {
+          _ = try? await thumbnail(for: asset, maxPixelSize: maxPixelSize, priority: .prefetch)
+        }
       }
     } catch {
       // Mode, foreground state or navigation changed during the quiet interval.

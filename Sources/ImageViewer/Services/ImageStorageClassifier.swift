@@ -8,6 +8,7 @@ import IOKit.storage
 actor ImageStorageClassifier {
   private struct CachedVolume {
     let kind: ImageStorageKind
+    let largeDNGKind: ImageStorageKind
     let expires: Date
   }
 
@@ -15,20 +16,22 @@ actor ImageStorageClassifier {
   private let cacheLifetime: TimeInterval = 30
   private let maximumCachedVolumes = 32
 
-  func storageKind(for url: URL) -> ImageStorageKind {
+  func storageKind(for url: URL, visibleLargeDNG: Bool = false) -> ImageStorageKind {
     guard url.isFileURL else { return .network }
     // A fresh URL avoids retaining a disconnected volume's cached metadata.
-    let freshURL = URL(fileURLWithPath: url.path)
+    let freshURL = URL(fileURLWithPath: url.path, isDirectory: false)
     guard let volumeURL = try? freshURL.resourceValues(forKeys: [.volumeURLKey]).volume
     else { return .unknown }
     let now = Date()
-    if let cached = volumes[volumeURL], cached.expires > now { return cached.kind }
+    if let cached = volumes[volumeURL], cached.expires > now {
+      return visibleLargeDNG ? cached.largeDNGKind : cached.kind
+    }
 
     let keys: Set<URLResourceKey> = [
       .volumeIsInternalKey, .volumeIsLocalKey, .volumeIsRemovableKey,
       .volumeIsEjectableKey,
     ]
-    let values = try? URL(fileURLWithPath: volumeURL.path).resourceValues(forKeys: keys)
+    let values = try? URL(fileURLWithPath: volumeURL.path, isDirectory: true).resourceValues(forKeys: keys)
     var properties = ImageStorageProperties(
       isInternal: values?.volumeIsInternal,
       isLocal: values?.volumeIsLocal,
@@ -52,8 +55,10 @@ actor ImageStorageClassifier {
     {
       volumes.removeValue(forKey: oldest.key)
     }
-    volumes[volumeURL] = CachedVolume(kind: kind, expires: now.addingTimeInterval(cacheLifetime))
-    return kind
+    let largeDNGKind = properties.visibleLargeDNGKind
+    volumes[volumeURL] = CachedVolume(kind: kind, largeDNGKind: largeDNGKind,
+      expires: now.addingTimeInterval(cacheLifetime))
+    return visibleLargeDNG ? largeDNGKind : kind
   }
 
   private static func addDeviceProperties(
@@ -156,5 +161,16 @@ struct ImageStorageProperties {
     if isInternal == false && isSolidState == true { return .external }
     if isEjectable == true { return .removable }
     return .unknown
+  }
+
+  var visibleLargeDNGKind: ImageStorageKind {
+    // Some USB bridges report fixed media with no medium type. The volume is
+    // still a known local USB device. Use the single-worker removable budget,
+    // never assume SSD speed or upgrade a known rotational drive.
+    // Keep ordinary thumbnails on the conservative pacing of unknown media.
+    if storageKind == .unknown, isInternal == false, isLocal == true, isSolidState == nil,
+      physicalInterconnect == kIOPropertyPhysicalInterconnectTypeUSB
+    { return .removable }
+    return storageKind
   }
 }

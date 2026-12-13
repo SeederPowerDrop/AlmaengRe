@@ -6,6 +6,86 @@ import UniformTypeIdentifiers
 @testable import ImageViewer
 
 struct ImagePipelineLoadingTests {
+  @Test("외장 RAW 읽기 예고는 화면의 바로 다음 작업 하나와 정상 부하로 한정한다")
+  func boundedReadAhead() async throws {
+    let normal = ImageResourceSnapshot(physicalMemory: 24 << 30,
+      activeProcessorCount: 8, appleSilicon: true)
+    let governor = ImageResourceGovernor(snapshot: normal, storageOverride: .removable,
+      monitorsMemoryPressure: false)
+    func file(_ name: String, _ bytes: Int = 24 << 20) -> ImageFileVersion {
+      ImageFileVersion(url: URL(fileURLWithPath: "/Volumes/qa/" + name, isDirectory: false),
+        byteCount: bytes, modificationDate: Date(timeIntervalSinceReferenceDate: 0))
+    }
+    let first = file("first.DNG", 40 << 20)
+    let second = file("second.dng")
+    #expect(VisibleDNGReadAhead.eligible(first))
+    #expect(VisibleDNGReadAhead.canReadSequentially(first))
+    #expect(!VisibleDNGReadAhead.canReadSequentially(second))
+    #expect(VisibleDNGReadAhead.canReadSequentially(file("limit.dng", 48 << 20)))
+    #expect(!VisibleDNGReadAhead.canReadSequentially(file("larger.dng", (48 << 20) + 1)))
+    #expect(!VisibleDNGReadAhead.eligible(file("large.dng", 49 << 20)))
+    #expect(!VisibleDNGReadAhead.eligible(file("tiny.dng", 4096)))
+    #expect(!VisibleDNGReadAhead.eligible(file("photo.jpg")))
+    #expect(await governor.permitsVisibleDNGReadAhead(on: .removable))
+    #expect(await !governor.permitsVisibleDNGReadAhead(on: .internalSSD))
+    #expect(await !governor.permitsVisibleDNGReadAhead(on: .network))
+    let namespace = UUID()
+    let a = ImageResourceWorkKey(namespace: namespace, key: first)
+    let b = ImageResourceWorkKey(namespace: namespace, key: second)
+    let deadline = ContinuousClock.now + .seconds(3)
+    let job = Task {
+      try await governor.value(for: a, url: first.url, visibleDNG: first) { _ in
+        while await governor.stateSnapshot().queuedCount < 1 && ContinuousClock.now < deadline {
+          try await Task.sleep(for: .milliseconds(2))
+        }
+        return await governor.visibleDNGPlan(for: a)
+      }
+    }
+    defer { job.cancel() }
+    while await governor.stateSnapshot().runningCount < 1 && ContinuousClock.now < deadline {
+      try await Task.sleep(for: .milliseconds(2))
+    }
+    let next = try await governor.value(for: b, url: second.url, visibleDNG: second) { _ in
+      await governor.visibleDNGPlan(for: b)
+    }
+    let plan = try await job.value
+    #expect(plan.sequential && plan.next == second)
+    #expect(!next.sequential && next.next == nil)
+    var snapshot = normal
+    snapshot.memoryPressure = .warning
+    await governor.update(snapshot)
+    #expect(await !governor.permitsVisibleDNGReadAhead(on: .removable))
+    let limited = try await governor.value(for: a, url: first.url, visibleDNG: first) { _ in
+      await governor.visibleDNGPlan(for: a)
+    }
+    #expect(!limited.sequential && limited.next == nil && limited.adviseCurrent)
+    snapshot.memoryPressure = .critical
+    await governor.update(snapshot)
+    let critical = try await governor.value(for: a, url: first.url, visibleDNG: first) { _ in
+      await governor.visibleDNGPlan(for: a)
+    }
+    #expect(!critical.sequential && critical.next == nil && !critical.adviseCurrent)
+    snapshot = normal
+    snapshot.lowPowerMode = true
+    await governor.update(snapshot)
+    #expect(await !governor.permitsVisibleDNGReadAhead(on: .removable))
+  }
+
+  @Test("정밀 RAW 입력은 파일 크기가 바뀌거나 취소되면 전체 버퍼를 만들지 않는다")
+  func sequentialDNGGuards() async throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".dng")
+    try Data([1]).write(to: url)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let stale = ImageFileVersion(url: url, byteCount: 40 << 20, modificationDate: Date())
+    let result = try VisibleDNGReadAhead.sequentialInput(stale)
+    #expect(result == nil)
+    let cancelled = Task {
+      withUnsafeCurrentTask { $0?.cancel() }
+      return try VisibleDNGReadAhead.sequentialInput(stale)
+    }
+    await #expect(throws: CancellationError.self) { try await cancelled.value }
+  }
+
   @Test("일반 캐시 축소는 최근 HDR 픽셀을 예산 안에 남기고 심각한 압박은 전부 회수한다",
     arguments: [false, true])
   func contractionRetainsRecentFrames(pressureWarning: Bool) async throws {
@@ -416,6 +496,27 @@ struct ImagePipelineLoadingTests {
     cache.costLimit = 0
     #expect(cache.totalCost == 0)
     #expect(cache.value(for: "a") == nil)
+  }
+
+  @Test("EXIF 왕복은 헤더를 다시 읽지 않고 파일 교체·캐시 비우기는 즉시 반영한다")
+  func metadataReuseAndFreshness() async throws {
+    let url = temporaryURL()
+    defer { try? FileManager.default.removeItem(at: url) }
+    try writePNG(url: url, width: 80, height: 40)
+    let pipeline = ImagePipeline()
+    let first = try await pipeline.metadata(for: url)
+    for _ in 0..<12 { #expect(try await pipeline.metadata(for: url) == first) }
+    let reused = await pipeline.metadataCacheSnapshot()
+    #expect(reused.reads == 1 && reused.hits == 12 && reused.entries == 1)
+    #expect(reused.bytes <= reused.limit)
+    try writePNG(url: url, width: 45, height: 65)
+    let changed = try await pipeline.metadata(for: url)
+    #expect(changed.pixelWidth == 45 && changed.pixelHeight == 65)
+    #expect(await pipeline.metadataCacheSnapshot().reads == 2)
+    await pipeline.purgeCaches()
+    #expect(await pipeline.metadataCacheSnapshot().entries == 0)
+    #expect(try await pipeline.metadata(for: url) == changed)
+    #expect(await pipeline.metadataCacheSnapshot().reads == 3)
   }
 
   private func temporaryURL() -> URL {

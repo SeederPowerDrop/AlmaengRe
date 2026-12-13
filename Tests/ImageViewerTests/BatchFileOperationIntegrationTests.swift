@@ -36,7 +36,10 @@ struct BatchFileOperationIntegrationTests {
     let cached = try #require(await store.pipeline.cachedStillFrame(for: neighbor, maxPixelSize: 512,
       adjustments: .identity, prefersHDR: true))
     #expect(cached.image === frame.image)
-    #expect(await store.thumbnailPipeline.cachedMemoryPreview(for: neighbor, maxPixelSize: 512) === thumbnail)
+    #expect(await store.thumbnailPipeline.cachedMemoryPreview(for: neighbor, maxPixelSize: 512) != nil)
+    // A concurrent exact prefetch can become the preferred memory preview.
+    // The original browsing bitmap must still be resident, with the same identity.
+    #expect(try await store.thumbnailPipeline.browsingThumbnail(for: neighbor) === thumbnail)
     store.presentFileOperation(.trash)
     #expect(store.batchSheet == .fileOperation)
   }

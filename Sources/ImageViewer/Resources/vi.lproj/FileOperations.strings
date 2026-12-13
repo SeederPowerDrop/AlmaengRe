@@ -65,3 +65,27 @@
 "preview.lens" = "Ống kính";
 "preview.metadataUnavailable" = "Không thể đọc thêm thông tin.";
 "preview.path" = "Vị trí tệp";
+"folder.copy" = "Sao chép thư mục";
+"folder.cut" = "Cắt thư mục";
+"folder.paste" = "Dán vào thư mục này";
+"folder.copy.help" = "Bấm chuột phải vào thư mục đích để dán.";
+"folder.cut.help" = "Thư mục đã cắt sẽ được di chuyển khi bạn dán.";
+"folder.working" = "Đang xử lý thư mục…";
+"folder.trash.title" = "Chuyển thư mục vào Thùng rác";
+"folder.trash.message" = "Chuyển “%@” cùng mọi tệp và thư mục con bên trong vào Thùng rác?";
+"folder.error.title" = "Không thể hoàn tất thao tác với thư mục";
+"folder.error.source" = "Chọn một thư mục để thao tác.";
+"folder.error.sourceChanged" = "Thư mục đã chọn đã thay đổi. Hãy chọn lại.";
+"folder.error.insideSource" = "Không thể dán thư mục vào chính nó hoặc thư mục con của nó.";
+"folder.error.copyKept" = "Đã sao chép thư mục nhưng không thể di chuyển thư mục gốc. Bản sao: %@\n%@";
+
+"drop.operation" = "Thao tác";
+"drop.details" = "Chi tiết";
+"drop.prefix" = "Tiền tố tên";
+"drop.suffix" = "Hậu tố tên";
+"drop.format" = "Định dạng ảnh";
+"drop.keepFormat" = "Giữ định dạng gốc";
+"drop.convertCopy" = "Chuyển đổi và sao chép";
+"drop.conversionHint" = "Chuyển đổi ảnh tĩnh sang định dạng đã chọn rồi lưu bản sao.";
+"drop.extensionMismatch" = "Hãy dùng phần mở rộng của cùng định dạng. Để đổi định dạng ảnh, chọn Chuyển đổi và sao chép.";
+"drop.conversionUnavailable" = "Có thể chuyển đổi định dạng khi sao chép ảnh tĩnh.";

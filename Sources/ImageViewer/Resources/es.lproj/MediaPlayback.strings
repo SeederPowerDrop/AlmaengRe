@@ -37,3 +37,5 @@
 "overview.audio.file" = "Archivo de audio";
 "overview.video.preview.help" = "Coloca el cursor sobre el botón de reproducción para ver el vídeo sin sonido. Retira el cursor para detenerlo.";
 "overview.audio.preview.help" = "Coloca el cursor sobre el botón de reproducción para escuchar una muestra del audio. Retira el cursor para detenerla.";
+"video.repeat" = "Repetir";
+"video.repeat.help" = "Vuelve a reproducir el vídeo actual desde el principio cuando termine.";

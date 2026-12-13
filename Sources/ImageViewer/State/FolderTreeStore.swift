@@ -11,21 +11,6 @@ struct FolderTreeRow: Identifiable, Equatable, Sendable {
   let errorMessage: String?
 }
 
-/// A read keeps its security scope alive even if a newer navigation replaces the tree.
-private final class FolderTreeAccess: @unchecked Sendable {
-  let url: URL
-  private let isScoped: Bool
-
-  init(_ url: URL) {
-    self.url = url
-    isScoped = url.startAccessingSecurityScopedResource()
-  }
-
-  deinit {
-    if isScoped { url.stopAccessingSecurityScopedResource() }
-  }
-}
-
 @MainActor
 final class FolderTreeStore: ObservableObject {
   @Published private(set) var rootURL: URL?
@@ -53,8 +38,9 @@ final class FolderTreeStore: ObservableObject {
   private var pendingReads: [URL: PendingRead] = [:]
   private var generation = UUID()
   private var revealID = UUID()
-  private var rootAccess: FolderTreeAccess?
-  private var selectedAccess: FolderTreeAccess?
+  private var rootAccess: ImageLibraryAccess?
+  private var selectedAccess: ImageLibraryAccess?
+  var accessGrants: [ImageLibraryAccess] { [rootAccess, selectedAccess].compactMap { $0 } }
   private let directoryReader: @Sendable (URL) throws -> [URL]
 
   init(directoryReader: @escaping @Sendable (URL) throws -> [URL] = FolderTreeStore.readDirectory) {
@@ -77,7 +63,7 @@ final class FolderTreeStore: ObservableObject {
     let request = UUID()
     revealID = request
     let target = Self.normalized(folder ?? FileManager.default.homeDirectoryForCurrentUser)
-    selectedAccess = folder.map(FolderTreeAccess.init)
+    selectedAccess = folder.map { ImageLibraryAccess([$0]) }
     if rootURL == nil || !Self.contains(target, in: rootURL!) {
       let root = folder == nil ? target : Self.normalized(target.deletingLastPathComponent())
       resetRoot(root)
@@ -158,10 +144,21 @@ final class FolderTreeStore: ObservableObject {
     await refreshBranch(rootURL, generation: currentGeneration)
   }
 
+  func refreshAfterFolderOperation(parents: [URL], change: FolderLocationChange?) async {
+    if let rootURL, let change, change.affects(rootURL) {
+      await setRoot(change.updatedURL(rootURL) ?? change.source.deletingLastPathComponent())
+      return
+    }
+    var refreshed: Set<URL> = []
+    for parent in parents.map(Self.normalized) where refreshed.insert(parent).inserted {
+      await loadChildren(parent, force: true)
+    }
+  }
+
   private func resetRoot(_ url: URL, accessURL: URL? = nil) {
     invalidateReads()
     rootURL = url
-    rootAccess = FolderTreeAccess(accessURL ?? url)
+    rootAccess = ImageLibraryAccess([accessURL ?? url])
     nodes = [url: Node()]
     expanded = [url]
     publishRows()
@@ -195,7 +192,7 @@ final class FolderTreeStore: ObservableObject {
     } else {
       pendingReads[url]?.task.cancel()
       let reader = directoryReader
-      let scopes = [rootAccess, selectedAccess].compactMap { $0 }
+      let scopes = accessGrants
       read = PendingRead(id: UUID(), task: Task.detached(priority: .userInitiated) {
         withExtendedLifetime(scopes) {
           do {

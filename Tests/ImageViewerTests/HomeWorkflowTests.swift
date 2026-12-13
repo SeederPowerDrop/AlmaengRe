@@ -447,12 +447,15 @@ struct HomeWorkflowTests {
 
     store.rotateClockwise()
     #expect(store.recentPhotos.items.map(\.id) == [rotated.sessionID])
+    store.resetAdjustments()
     store.select(index: 2)
     let cropped = try #require(store.currentAsset)
     #expect(store.recentPhotos.items.map(\.id) == [rotated.sessionID])
     store.applyCrop(NormalizedCrop(x: 0.1, y: 0.1, width: 0.5, height: 0.5), to: cropped)
     #expect(store.recentPhotos.items.map(\.id) == [cropped.sessionID, rotated.sessionID])
+    store.undoImageEdit()
     store.select(index: 1)
+    store.rotateClockwise()
     store.resetAdjustments()
     #expect(store.recentPhotos.items.first?.id == rotated.sessionID)
     #expect(store.currentAdjustments.isIdentity)
@@ -478,10 +481,12 @@ struct HomeWorkflowTests {
     #expect(store.recentPhotos.items.first?.lastViewed == initialVisit)
 
     store.select(index: 1)
+    store.resolveUnsavedImageEdits(.discard)
     let second = try #require(store.currentAsset)
     store.updateAdjustments { $0.brightness = 0.2 }
     #expect(store.recentPhotos.items.first?.id == second.sessionID)
     store.select(index: 0)
+    store.resolveUnsavedImageEdits(.discard)
     store.updateAdjustments { $0.brightness = 0.5 }
     #expect(store.recentPhotos.items.first?.id == first.sessionID)
     #expect(store.recentPhotos.items.first?.lastViewed != initialVisit)

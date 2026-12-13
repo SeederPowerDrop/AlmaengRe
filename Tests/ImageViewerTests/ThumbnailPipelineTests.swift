@@ -7,6 +7,18 @@ import Testing
 
 @Suite("썸네일 메모리 예산과 취소")
 struct ThumbnailPipelineTests {
+  @Test("외장 볼륨의 경로 표준화가 기존 세션·캐시 키와 일치한다",
+    arguments: ["plain.jpg", "한 글%#+.dng", "sub/../photo.jpg", "./photo.jpg"])
+  func mountedFileKeys(name: String) {
+    let url = URL(fileURLWithPath: "/Volumes/qa/" + name, isDirectory: false)
+    let date = Date(timeIntervalSinceReferenceDate: 0)
+    let asset = ImageAsset(url: url, byteCount: 1, modificationDate: date)
+    let canonical = url.standardizedFileURL
+    #expect(asset.sessionID == canonical.absoluteString)
+    #expect(ThumbnailCacheKey(asset: asset, pixelSize: 128).fileURL == canonical)
+    #expect(ImageFileVersion(url: url, byteCount: 1, modificationDate: date).url == canonical)
+  }
+
   private func image(side: Int) throws -> CGImage {
     let context = try #require(CGContext(
       data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
@@ -410,6 +422,33 @@ struct ThumbnailBitmapDecoderTests {
     #expect(try ThumbnailBitmapDecoder.directThumbnail(
       sourceURL: URL(fileURLWithPath: "/nonexistent/missing-camera-preview.dng"),
       maxPixelSize: 256) == nil)
+  }
+
+  @Test("다중보기의 내장 JPEG는 RAM에서 재사용하고 미포함 JPEG는 원본에서 복구한다",
+    arguments: [true, false])
+  func viewerEmbeddedPreviewAndFallback(embedded: Bool) async throws {
+    let url = try writeSource(bitmap(width: 800, height: 400, opaque: true),
+      type: "public.jpeg", orientation: 6, embedsThumbnail: embedded)
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer {
+      try? FileManager.default.removeItem(at: directory)
+      try? FileManager.default.removeItem(at: url)
+    }
+    let disk = ThumbnailDiskCache(directory: directory)
+    let governor = ImageResourceGovernor(snapshot: ImageResourceSnapshot(
+      physicalMemory: 16 << 30, activeProcessorCount: 8, appleSilicon: true),
+      storageOverride: .external, monitorsMemoryPressure: false)
+    let pipeline = ThumbnailPipeline(governor: governor, diskCache: disk)
+    let asset = ImageAsset(url: url, byteCount: Int64(try Data(contentsOf: url).count),
+      modificationDate: Date(timeIntervalSince1970: 123))
+    let preview = try await pipeline.browsingThumbnail(for: asset, prefersEmbeddedViewerPreview: true)
+    #expect(preview.width < preview.height)
+    #expect(embedded ? preview.height < 512 : preview.height == 512)
+    #expect(await disk.snapshot().writes == (embedded ? 0 : 1))
+    let again = try await pipeline.browsingThumbnail(for: asset, prefersEmbeddedViewerPreview: true)
+    #expect(again === preview)
+    let exact = try await pipeline.thumbnail(for: asset, maxPixelSize: 512)
+    #expect(exact.width == 256 && exact.height == 512)
   }
 
   @Test("작은 내장 미리보기는 즉시 표시하되 정밀 썸네일은 원본 해상도로 보강한다")

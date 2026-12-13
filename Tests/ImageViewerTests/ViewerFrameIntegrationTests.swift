@@ -6,6 +6,38 @@ import Testing
 @Suite("다중보기 프레임과 사진·영상 상태의 통합")
 @MainActor
 struct ViewerFrameIntegrationTests {
+  @Test("일반 표시 완료는 전체 화면을 깨우지 않고 분류 모드의 실제 표시 변경만 알린다")
+  func presentationNotificationsOnlyWhenClassificationEligibilityChanges() async throws {
+    let fixture = try Fixture()
+    defer { fixture.cleanup() }
+    let store = fixture.store
+    try await fixture.open()
+    let photo = try #require(store.currentAsset)
+    let changes = PresentationChanges()
+    let subscription = store.objectWillChange.sink { MainActor.assumeIsolated { changes.count += 1 } }
+    defer { subscription.cancel() }
+    store.beginTrackingViewerPresentation()
+    store.recordPresentedAsset(photo, slot: 0, requestedAsset: photo)
+    store.recordPresentedAsset(photo, slot: 0, requestedAsset: photo)
+    #expect(changes.count == 0)
+    #expect(store.viewerPresentedAssets[0] == AppStore.PresentedAssetVersion(photo))
+    store.isPhotoMarking = true
+    #expect(store.canMarkPhoto(photo), "Enabling classification sees the already recorded display")
+    let enabled = changes.count
+    store.recordPresentedAsset(photo, slot: 0, requestedAsset: photo)
+    #expect(changes.count == enabled)
+    store.recordPresentedAsset(nil, slot: 0, requestedAsset: photo)
+    #expect(changes.count == enabled + 1 && !store.canMarkPhoto(photo))
+    store.recordPresentedAsset(photo, slot: 0, requestedAsset: photo)
+    #expect(changes.count == enabled + 2 && store.canMarkPhoto(photo))
+    store.recordPresentedAsset(photo, slot: 0, requestedAsset: photo)
+    #expect(changes.count == enabled + 2)
+    store.endTrackingViewerPresentation()
+    #expect(changes.count == enabled + 3)
+  }
+
+  private final class PresentationChanges { var count = 0 }
+
   @Test("프레임 위치를 바꿔도 실제 표시 확인과 분류는 원래 파일 슬롯을 따른다")
   func movingFramesKeepsPresentationAndClassificationIdentity() async throws {
     let fixture = try Fixture()

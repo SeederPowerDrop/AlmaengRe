@@ -65,3 +65,27 @@
 "preview.lens" = "Objetivo";
 "preview.metadataUnavailable" = "No se pudo leer la información adicional.";
 "preview.path" = "Ubicación del archivo";
+"folder.copy" = "Copiar carpeta";
+"folder.cut" = "Cortar carpeta";
+"folder.paste" = "Pegar en esta carpeta";
+"folder.copy.help" = "Haz clic derecho en la carpeta de destino para pegar.";
+"folder.cut.help" = "La carpeta se mueve al pegarla.";
+"folder.working" = "Procesando la carpeta…";
+"folder.trash.title" = "Mover carpeta a la Papelera";
+"folder.trash.message" = "¿Mover «%@» y todos sus archivos y subcarpetas a la Papelera?";
+"folder.error.title" = "No se pudo completar la operación";
+"folder.error.source" = "Selecciona una carpeta para gestionarla.";
+"folder.error.sourceChanged" = "La carpeta seleccionada ha cambiado. Vuelve a seleccionarla.";
+"folder.error.insideSource" = "No puedes pegar una carpeta dentro de sí misma ni de sus subcarpetas.";
+"folder.error.copyKept" = "Se copió la carpeta, pero no se pudo mover la original. Copia: %@\n%@";
+
+"drop.operation" = "Operación";
+"drop.details" = "Detalles";
+"drop.prefix" = "Prefijo del nombre";
+"drop.suffix" = "Sufijo del nombre";
+"drop.format" = "Formato de imagen";
+"drop.keepFormat" = "Conservar el formato original";
+"drop.convertCopy" = "Convertir y copiar";
+"drop.conversionHint" = "Convierte las imágenes fijas al formato elegido y guarda copias.";
+"drop.extensionMismatch" = "Usa una extensión del mismo formato. Para cambiar el formato de imagen, elige Convertir y copiar.";
+"drop.conversionUnavailable" = "Se puede convertir el formato al copiar imágenes fijas.";

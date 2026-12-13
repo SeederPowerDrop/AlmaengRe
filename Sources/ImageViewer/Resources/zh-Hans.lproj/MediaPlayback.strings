@@ -37,3 +37,5 @@
 "overview.audio.file" = "音频文件";
 "overview.video.preview.help" = "将鼠标悬停在播放按钮上可静音预览视频。移开鼠标即可停止。";
 "overview.audio.preview.help" = "将鼠标悬停在播放按钮上可有声试听音频。移开鼠标即可停止。";
+"video.repeat" = "循环播放";
+"video.repeat.help" = "当前视频播放结束后，将从头再次播放。";

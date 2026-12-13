@@ -65,3 +65,27 @@
 "preview.lens" = "렌즈";
 "preview.metadataUnavailable" = "추가 정보를 읽을 수 없습니다.";
 "preview.path" = "파일 위치";
+"folder.copy" = "폴더 복사";
+"folder.cut" = "폴더 잘라내기";
+"folder.paste" = "이 폴더에 붙여넣기";
+"folder.copy.help" = "대상 폴더를 우클릭해 붙여넣으세요.";
+"folder.cut.help" = "잘라낸 폴더는 붙여넣을 때 이동합니다.";
+"folder.working" = "폴더 작업 중…";
+"folder.trash.title" = "폴더를 휴지통으로 보내기";
+"folder.trash.message" = "‘%@’ 폴더와 그 안의 모든 파일 및 하위 폴더를 휴지통으로 보낼까요?";
+"folder.error.title" = "폴더 작업을 완료할 수 없음";
+"folder.error.source" = "작업할 폴더를 선택해 주세요.";
+"folder.error.sourceChanged" = "선택한 폴더가 바뀌었습니다. 다시 선택해 주세요.";
+"folder.error.insideSource" = "자기 자신이나 하위 폴더에는 붙여넣을 수 없습니다.";
+"folder.error.copyKept" = "대상에 폴더를 복사했지만 원본을 옮기지 못했습니다. 복사된 폴더: %@\n%@";
+
+"drop.operation" = "작업";
+"drop.details" = "세부 설정";
+"drop.prefix" = "이름 앞에 붙이기";
+"drop.suffix" = "이름 뒤에 붙이기";
+"drop.format" = "이미지 형식";
+"drop.keepFormat" = "원본 형식 유지";
+"drop.convertCopy" = "변환하여 복사";
+"drop.conversionHint" = "정지 이미지를 선택한 형식으로 변환해 복사본을 만듭니다.";
+"drop.extensionMismatch" = "같은 형식의 확장자만 입력할 수 있습니다. 다른 이미지 형식으로 바꾸려면 변환하여 복사를 사용하세요.";
+"drop.conversionUnavailable" = "형식 변환은 정지 이미지의 복사본에 사용할 수 있습니다.";

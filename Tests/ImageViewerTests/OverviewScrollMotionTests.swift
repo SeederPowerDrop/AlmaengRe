@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import Testing
 
@@ -8,6 +9,23 @@ import Testing
 @MainActor
 struct OverviewScrollMotionTests {
   private enum Deadline: Error { case exceeded }
+
+  @Test("레이아웃 중 정밀 보완은 즉시 막고 화면 갱신은 다음 턴에 한 번만 보낸다")
+  func coalescesLayoutInvalidations() async throws {
+    let gate = OverviewRefinementGate(quietInterval: .seconds(3))
+    var notifications = 0
+    let observation = gate.objectWillChange.sink { notifications += 1 }
+    defer { observation.cancel(); gate.stop() }
+    gate.viewportMoved(to: .zero)
+    let generation = gate.motionGeneration
+    gate.updateVisibleAssets([URL(fileURLWithPath: "/sample.jpg", isDirectory: false)])
+    for y in 1...8 { gate.viewportMoved(to: CGPoint(x: 0, y: y)) }
+    #expect(!gate.allowsRefinement(since: generation))
+    #expect(gate.isDeferring)
+    #expect(notifications == 0)
+    try await wait { notifications > 0 }
+    #expect(notifications == 1)
+  }
 
   private struct Harness: View {
     let gate: OverviewRefinementGate

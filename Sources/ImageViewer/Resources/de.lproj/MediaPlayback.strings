@@ -37,3 +37,5 @@
 "overview.audio.file" = "Audiodatei";
 "overview.video.preview.help" = "Bewegen Sie den Zeiger auf die Wiedergabetaste, um das Video ohne Ton anzusehen. Entfernen Sie den Zeiger zum Stoppen.";
 "overview.audio.preview.help" = "Bewegen Sie den Zeiger auf die Wiedergabetaste, um die Audiodatei anzuhören. Entfernen Sie den Zeiger zum Stoppen.";
+"video.repeat" = "Wiederholen";
+"video.repeat.help" = "Spielt das aktuelle Video nach dem Ende erneut von Anfang an ab.";

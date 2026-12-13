@@ -24,6 +24,7 @@ final class PhotoMarkStore: ObservableObject {
   private var readinessWaiters: [CheckedContinuation<Void, Never>] = []
   private var unavailableAssetIDs: Set<String> = []
   private var referenceIDs: Set<String> = []
+  private var legacyMarkIDs: Set<String> = []
   private var registeredLocations: [String: String] = [:]
   private var trackingGeneration = 0
   private var snapshotGeneration = 0
@@ -99,6 +100,7 @@ final class PhotoMarkStore: ObservableObject {
     marksByAssetID = snapshot.marksByAssetID
     unavailableAssetIDs = snapshot.unavailableAssetIDs
     referenceIDs = snapshot.referenceIDs
+    legacyMarkIDs = Set(marksByAssetID.keys.filter { Self.isPathID($0) && !referenceIDs.contains($0) })
     trackingReports = snapshot.trackingReports
     registeredLocations.removeAll()
     revision &+= 1
@@ -108,13 +110,15 @@ final class PhotoMarkStore: ObservableObject {
   func color(for slot: PhotoMarkSlot) -> PhotoMarkColor { colors[slot] ?? slot.defaultColor }
 
   func marks(for asset: ImageAsset) -> Set<PhotoMarkSlot> {
+    guard !marksByAssetID.isEmpty else { return [] }
     if !unavailableAssetIDs.contains(asset.photoMarkID), let marks = marksByAssetID[asset.photoMarkID] {
       return marks
     }
     // Version 1 stored paths only. A tracked but unavailable path must never be
     // reassigned to a replacement file merely because its name happens to match.
-    if asset.photoMarkIdentity != nil, !referenceIDs.contains(asset.sessionID) {
-      return marksByAssetID[asset.sessionID] ?? []
+    if asset.photoMarkIdentity != nil, !legacyMarkIDs.isEmpty {
+      let sessionID = asset.sessionID
+      if legacyMarkIDs.contains(sessionID) { return marksByAssetID[sessionID] ?? [] }
     }
     return []
   }
@@ -123,11 +127,16 @@ final class PhotoMarkStore: ObservableObject {
   /// path-only marks are adopted once; future opens use identity plus bookmarks.
   @discardableResult
   func reconcileAssets(_ assets: [ImageAsset], retryUnavailable: Bool = true) -> PhotoMarkReconciliation? {
-    guard isReady else { return nil }
+    guard isReady, !marksByAssetID.isEmpty else { return nil }
     var migration: [String: String] = [:]
     var tracked: [ImageAsset] = []
     var changed = false
     for asset in assets {
+      // Most large-folder entries have no classification. Their scanned inode
+      // identity is enough to reject a lookup; sessionID standardization can
+      // synchronously probe an ExFAT file and must not run for every unmarked URL.
+      if let identity = asset.photoMarkIdentity, marksByAssetID[identity] == nil,
+        legacyMarkIDs.isEmpty { continue }
       // One immutable identity serves migration and registration. Computing it
       // repeatedly otherwise normalizes the same file URL on every lookup.
       let sessionID = asset.sessionID
@@ -135,6 +144,7 @@ final class PhotoMarkStore: ObservableObject {
       if key != sessionID, !referenceIDs.contains(sessionID),
         let legacy = marksByAssetID.removeValue(forKey: sessionID) {
         marksByAssetID[key, default: []].formUnion(legacy)
+        legacyMarkIDs.remove(sessionID)
         migration[sessionID] = key
         changed = true
       }
@@ -150,6 +160,7 @@ final class PhotoMarkStore: ObservableObject {
         registeredLocations[key] = sessionID
         tracked.append(asset)
         referenceIDs.insert(key)
+        updateLegacyMarkID(key)
       }
     }
     if !migration.isEmpty { persistence.migrateLegacyMarks(migration, completion: writeCompletion) }
@@ -200,6 +211,7 @@ final class PhotoMarkStore: ObservableObject {
       registeredLocations[key] = asset.sessionID
     }
     unavailableAssetIDs.remove(key)
+    updateLegacyMarkID(key)
     revision &+= 1
     persistence.setMarks(marks, for: key, asset: asset, completion: writeCompletion)
   }
@@ -227,6 +239,7 @@ final class PhotoMarkStore: ObservableObject {
         let legacy = marksByAssetID.removeValue(forKey: asset.sessionID) {
         marks.formUnion(legacy)
         legacyID = asset.sessionID
+        legacyMarkIDs.remove(asset.sessionID)
       }
       let previous = marks
       if enabled { marks.insert(slot) } else { marks.remove(slot) }
@@ -244,6 +257,7 @@ final class PhotoMarkStore: ObservableObject {
         registeredLocations[key] = asset.sessionID
       }
       changed = changed || marksChanged
+      updateLegacyMarkID(key)
       updates.append(PhotoMarkWrite(asset: asset, marks: marks, legacyAssetID: legacyID))
     }
     if changed { revision &+= 1 }
@@ -266,6 +280,7 @@ final class PhotoMarkStore: ObservableObject {
     referenceIDs.insert(key)
     registeredLocations[key] = asset.sessionID
     unavailableAssetIDs.remove(key)
+    updateLegacyMarkID(key)
     revision &+= 1
     persistence.setMarks(marksByAssetID[key] ?? marks, for: key, asset: asset, completion: writeCompletion)
   }
@@ -299,6 +314,8 @@ final class PhotoMarkStore: ObservableObject {
       unavailableAssetIDs.remove(destinationID)
       referenceIDs.insert(destinationID)
       registeredLocations[destinationID] = destination.sessionID
+      updateLegacyMarkID(sourceID)
+      updateLegacyMarkID(destinationID)
       revision &+= 1
       return true
     case .failure(let error):
@@ -336,12 +353,23 @@ final class PhotoMarkStore: ObservableObject {
       if previousUnavailable.contains(source) { unavailableAssetIDs.insert(destination) }
       if previousReferences.contains(source) { referenceIDs.insert(destination) }
     }
+    for key in Set(changed.keys).union(changed.values) { updateLegacyMarkID(key) }
     revision &+= 1
     persistence.remapAssets(changed, completion: writeCompletion)
   }
 
   func flush() {
     if let error = persistence.flush() { recordFailure(error) }
+  }
+
+  private static func isPathID(_ key: String) -> Bool {
+    !key.hasPrefix("file:v2:") && !key.hasPrefix("archive-file:v2:")
+  }
+
+  private func updateLegacyMarkID(_ key: String) {
+    guard Self.isPathID(key) else { return }
+    if marksByAssetID[key] != nil, !referenceIDs.contains(key) { legacyMarkIDs.insert(key) }
+    else { legacyMarkIDs.remove(key) }
   }
 
   @discardableResult

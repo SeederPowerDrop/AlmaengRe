@@ -433,6 +433,32 @@ struct OverviewThumbnailPreloaderTests {
     #expect(await recorder.warmCount == 1)
   }
 
+  @MainActor
+  @Test("대량·고용량 폴더는 끝까지 읽지 않고 이동 방향의 제한된 이웃만 준비한다",
+    arguments: [40, 10_000])
+  func boundsUnseenSourceWork(count: Int) async throws {
+    let photos = (0..<count).map { ImageAsset(url: URL(fileURLWithPath: "/bounded/\($0).dng"),
+      byteCount: 100_000_000, modificationDate: Date(timeIntervalSinceReferenceDate: 0)) }
+    let recorder = PreloadRecorder()
+    let preloader = OverviewThumbnailPreloader(quietInterval: .zero)
+    defer { preloader.stop(pipeline: recorder) }
+    let revision = UUID()
+    preloader.update(assets: photos, visibleIndices: [0,1,2,3], libraryRevision: revision,
+      maxPixelSize: 1024, pipeline: recorder)
+    try await waitUntil { !preloader.isPreparing }
+    #expect(await recorder.warmAcceptedURLs == [photos[4].url, photos[5].url])
+    preloader.update(assets: photos, visibleIndices: [12,13,14,15], libraryRevision: revision,
+      maxPixelSize: 1024, pipeline: recorder)
+    try await waitUntil { !preloader.isPreparing }
+    #expect(await recorder.warmAcceptedURLs == [photos[4].url,photos[5].url,photos[16].url,photos[17].url])
+    #expect(await recorder.maximumRunningWarmups == 1)
+    let attempts = await recorder.warmAttempts.count
+    preloader.update(assets: photos, visibleIndices: [], libraryRevision: revision,
+      maxPixelSize: 1024, pipeline: recorder, defersLoading: true)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(await recorder.warmAttempts.count == attempts)
+  }
+
   private func assets(prefix: String = "photo") -> [ImageAsset] {
     (0..<40).map { ImageAsset(url: URL(fileURLWithPath: "/test/\(prefix)-\($0).dng"),
       byteCount: 50_000_000, modificationDate: Date(timeIntervalSinceReferenceDate: 0)) }

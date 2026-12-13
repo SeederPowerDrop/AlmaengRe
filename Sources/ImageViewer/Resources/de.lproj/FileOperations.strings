@@ -65,3 +65,27 @@
 "preview.lens" = "Objektiv";
 "preview.metadataUnavailable" = "Zusätzliche Informationen konnten nicht gelesen werden.";
 "preview.path" = "Dateispeicherort";
+"folder.copy" = "Ordner kopieren";
+"folder.cut" = "Ordner ausschneiden";
+"folder.paste" = "In diesen Ordner einfügen";
+"folder.copy.help" = "Klicke zum Einfügen mit der rechten Maustaste auf den Zielordner.";
+"folder.cut.help" = "Der ausgeschnittene Ordner wird beim Einfügen verschoben.";
+"folder.working" = "Ordner wird bearbeitet …";
+"folder.trash.title" = "Ordner in den Papierkorb legen";
+"folder.trash.message" = "„%@“ und alle enthaltenen Dateien und Unterordner in den Papierkorb legen?";
+"folder.error.title" = "Ordnervorgang fehlgeschlagen";
+"folder.error.source" = "Wähle einen Ordner für den Vorgang aus.";
+"folder.error.sourceChanged" = "Der ausgewählte Ordner wurde geändert. Wähle ihn erneut aus.";
+"folder.error.insideSource" = "Ein Ordner kann nicht in sich selbst oder einen seiner Unterordner eingefügt werden.";
+"folder.error.copyKept" = "Der Ordner wurde kopiert, das Original konnte aber nicht verschoben werden. Kopie: %@\n%@";
+
+"drop.operation" = "Vorgang";
+"drop.details" = "Details";
+"drop.prefix" = "Namenspräfix";
+"drop.suffix" = "Namenssuffix";
+"drop.format" = "Bildformat";
+"drop.keepFormat" = "Originalformat beibehalten";
+"drop.convertCopy" = "Konvertieren und kopieren";
+"drop.conversionHint" = "Konvertiert Einzelbilder in das gewählte Format und speichert Kopien.";
+"drop.extensionMismatch" = "Verwende eine Endung für dasselbe Format. Wähle „Konvertieren und kopieren“, um das Bildformat zu ändern.";
+"drop.conversionUnavailable" = "Eine Formatkonvertierung ist beim Kopieren von Einzelbildern möglich.";

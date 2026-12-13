@@ -9,6 +9,61 @@ import Testing
 @Suite("검색 결과가 없을 때 실제 라이브러리 화면 배치", .serialized)
 @MainActor
 struct LibraryEmptyLayoutTests {
+  @Test("다중보기 전환과 창 크기 변경 시 사진과 검색 도구가 창의 크기를 바꾸지 않는다",
+    arguments: [false, true])
+  func multiPageWindowSizing(dark: Bool) async throws {
+    let fixture = try Fixture()
+    defer { fixture.cleanup() }
+    let store = fixture.store
+    await store.photoMarks.waitUntilReady()
+    for index in 3...12 {
+      try FileManager.default.copyItem(at: fixture.photos.appendingPathComponent("photo-01.png"),
+        to: fixture.photos.appendingPathComponent("photo-\(index).png"))
+    }
+    store.open(urls: [fixture.photos])
+    try await ready(store)
+    try #require(store.assets.count == 12)
+    store.presentationMode = .viewer
+    store.showsFolderTree = false
+    store.thumbnailPanelPlacement = .hidden
+    store.select(index: 0)
+    _ = NSApplication.shared
+    let language = L10n.languageIdentifier
+    let host = NSHostingView(rootView: RootView(store: store,
+      shortcuts: ShortcutStore(defaults: fixture.defaults))
+      .environment(\.locale, Locale(identifier: language))
+      .environment(\.layoutDirection, language == "ar" ? .rightToLeft : .leftToRight)
+      .environment(\.colorScheme, dark ? .dark : .light)
+      .frame(minWidth: 960, minHeight: 600))
+    let minimum = CGSize(width: 960, height: 600)
+    let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -2_000, y: -2_000), size: minimum),
+      styleMask: [.borderless, .resizable], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    window.orderBack(nil)
+    defer { window.orderOut(nil); window.contentView = nil; window.close() }
+
+    for count in [4, 6] {
+      let size = count == 4 ? minimum : CGSize(width: 1_240, height: 800)
+      window.setContentSize(size)
+      store.thumbnailPanelPlacement = count == 4 ? .hidden : .left
+      store.setImagesPerPage(count)
+      for direction in [1, -1] {
+        store.navigatePage(direction)
+        let top = try await settledSearchTop(in: host)
+        #expect(top >= 0 && top < 60)
+        #expect(host.bounds.size == size)
+        #expect(host.fittingSize == minimum)
+        let viewport = try #require(store.viewerViewportSize)
+        let availableWidth = size.width - (count == 4 ? 0 : 220)
+        #expect(abs(viewport.width - availableWidth) <= 2)
+        #expect(viewport.height > 0 && viewport.height < size.height)
+        #expect(store.pageStartIndex == (direction == 1 ? count : 0))
+        #expect(store.visibleAssets.count == count)
+      }
+    }
+  }
+
   @Test("분류 필터를 비웠다가 복원해도 검색 도구가 화면 위에 남는다",
     arguments: [ImageViewer.PresentationMode.viewer, .overview], [false, true])
   func filterTransitionsKeepSearchAtTop(mode: ImageViewer.PresentationMode, marking: Bool) async throws {

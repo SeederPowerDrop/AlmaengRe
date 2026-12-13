@@ -45,15 +45,15 @@ struct VideoPageAutoplayControlsLayoutTests {
     let gutter: CGFloat = 40
     let height: CGFloat = 820
     let root = VStack(spacing: 16) {
-      VideoGridPlaybackControls(state: initial, visibleAssets: mixed)
+      VideoGridPlaybackControls(state: initial, visibleAssets: mixed, repeatsVideo: .constant(false))
       Divider()
-      VideoGridPlaybackControls(state: currentPage, visibleAssets: mixed)
+      VideoGridPlaybackControls(state: currentPage, visibleAssets: mixed, repeatsVideo: .constant(true))
       Divider()
-      VideoGridPlaybackControls(state: allPages, visibleAssets: mixed)
+      VideoGridPlaybackControls(state: allPages, visibleAssets: mixed, repeatsVideo: .constant(true))
       Divider()
       // Cancellation must still be available when autoplay reaches a page
       // containing only photos; this has the same active-state label.
-      VideoGridPlaybackControls(state: photosOnly, visibleAssets: [photo])
+      VideoGridPlaybackControls(state: photosOnly, visibleAssets: [photo], repeatsVideo: .constant(false))
       Spacer(minLength: 0)
     }
     .padding(.vertical, 12)

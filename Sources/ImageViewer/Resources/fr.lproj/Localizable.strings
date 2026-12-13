@@ -884,3 +884,20 @@
 "cache.profile.detail.raw" = "Réutilise davantage d’images détaillées lors des allers-retours entre de grands fichiers RAW.";
 "cache.profile.budget" = "Limites du cache en conditions normales : images détaillées %@ · vignettes %@";
 "cache.profile.help" = "La mémoire est allouée selon les besoins. Il ne s’agit pas d’une limite de mémoire totale de l’app ; le cache diminue lorsque l’app est inactive ou que la mémoire manque. La qualité originale et la taille du cache disque restent inchangées.";
+"startup.restoreWorkspace" = "Rouvrir le dossier précédent au démarrage";
+"update.complete" = "AlmaengRe a été mis à jour vers la version %@";
+"update.summary.1.5.5" = "Copiez ou déplacez des dossiers depuis l’arborescence, ou affichez-les dans le Finder. Vous pouvez aussi rouvrir le dossier précédent au démarrage.";
+
+"edited.save.title" = "Enregistrer l’image modifiée…";
+
+"edited.save.copy" = "Enregistrer sous…";
+
+"edited.save.replace" = "Écraser l’original";
+
+"edited.save.copyOnly" = "Vous pouvez enregistrer l’image modifiée dans un fichier distinct.";
+
+// Image editing history and unsaved changes
+"edited.undo" = "Annuler la retouche";
+"edited.unsaved.title" = "Enregistrer les modifications de cette photo ?";
+"edited.unsaved.message" = "Des retouches ne sont pas enregistrées. Terminez l’enregistrement avant de quitter la photo.";
+"edited.unsaved.discard" = "Ne pas enregistrer";

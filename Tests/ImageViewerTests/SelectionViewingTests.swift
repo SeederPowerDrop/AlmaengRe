@@ -6,6 +6,31 @@ import Testing
 @Suite("선택한 파일만 단일·다중보기", .serialized)
 @MainActor
 struct SelectionViewingTests {
+  @Test("선택 보기 복귀를 취소하면 편집한 사진과 집중모드를 유지한다")
+  func editedSelectionReturn() async throws {
+    let f = try Fixture()
+    defer { f.remove() }
+    let store = f.store()
+    try await open(store, f)
+    store.selectForBatch(index: 0, modifiers: [])
+    store.selectForBatch(index: 2, modifiers: .command)
+    let overviewFocus = store.currentAsset
+    store.viewSelectedFiles(together: true)
+    let editing = try #require(store.currentAsset)
+    try #require(editing != overviewFocus)
+    store.toggleImageFocus(on: editing)
+    store.rotateClockwise()
+    store.returnToOverview()
+    #expect(store.unsavedImageEdits?.asset == editing)
+    store.resolveUnsavedImageEdits(.cancel)
+    #expect(store.presentationMode == .viewer && store.isFocusMode)
+    #expect(store.currentAsset == editing && store.hasUnsavedImageEdits)
+    store.returnToOverview()
+    store.resolveUnsavedImageEdits(.discard)
+    #expect(store.presentationMode == .overview && store.currentAsset == overviewFocus)
+    #expect(!store.isFocusMode && !store.hasUnsavedImageEdits)
+  }
+
   @Test("비연속 선택을 원래 순서로 탐색하고 원래 선택·초점·배치를 복원한다", arguments: [false, true])
   func navigationAndReturn(together: Bool) async throws {
     let f = try Fixture(count: 16)

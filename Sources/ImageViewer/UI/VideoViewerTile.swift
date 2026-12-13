@@ -9,6 +9,7 @@ private struct VideoTilePlaybackRequest: Equatable {
   let appIsActive: Bool
   let command: VideoTilePlaybackCommand
   let slideshowPlaybackID: UUID?
+  let repeatsVideo: Bool
 }
 
 private struct VideoTilePosterInput: Equatable {
@@ -34,6 +35,7 @@ struct VideoViewerTile: View {
   var onSelect: () -> Void = {}
   var usesCompactPlaybackControls = false
   var slideshowPlaybackID: UUID? = nil
+  var repeatsVideo = false
   var onSlideshowFinished: (ImageAsset, UUID) -> Void = { _, _ in }
   var onSlideshowFailed: (ImageAsset, UUID) -> Void = { _, _ in }
 
@@ -62,7 +64,8 @@ struct VideoViewerTile: View {
   private var request: VideoTilePlaybackRequest {
     VideoTilePlaybackRequest(asset: asset, isMultiTile: isMultiTile,
       isHovered: isHovered, allowsPlayback: allowsPlayback, appIsActive: appIsActive,
-      command: gridPlayback.command(for: asset.id), slideshowPlaybackID: slideshowPlaybackID)
+      command: gridPlayback.command(for: asset.id), slideshowPlaybackID: slideshowPlaybackID,
+      repeatsVideo: repeatsVideo)
   }
 
   var body: some View {
@@ -82,6 +85,15 @@ struct VideoViewerTile: View {
       ZStack {
         posterSurface
           .contentShape(Rectangle())
+          .background {
+            if let photoMarkStore, photoMarkStore.imagesPerPage > 1, asset.isVideo {
+              ExternalFileDragRegion(store: photoMarkStore, asset: asset,
+                isEnabled: !photoMarkStore.frameLayout.isEditing)
+                // Leave the tile controls along the bottom to their own gestures.
+                .padding(.bottom, 45)
+                .accessibilityHidden(true)
+            }
+          }
           .onTapGesture(count: 2, perform: openFullScreen)
           .onTapGesture(perform: onSelect)
         if let playback = controller.playback {
@@ -176,7 +188,7 @@ struct VideoViewerTile: View {
       controller.update(asset: request.asset, isMultiTile: request.isMultiTile,
         isHovered: request.isHovered, allowsPlayback: request.allowsPlayback,
         appIsActive: request.appIsActive, command: request.command,
-        slideshowPlaybackID: request.slideshowPlaybackID)
+        slideshowPlaybackID: request.slideshowPlaybackID, repeatsVideo: request.repeatsVideo)
     }
     .onChange(of: VideoTilePosterInput(asset: asset, pixels: posterRequest.maxPixelSize), initial: true) { old, _ in
       let previous = VideoTilePosterRequest(asset: old.asset, maxPixelSize: old.pixels)
@@ -229,7 +241,7 @@ struct VideoViewerTile: View {
     controller.update(asset: asset, isMultiTile: isMultiTile,
       isHovered: isHovered, allowsPlayback: allowsPlayback,
       appIsActive: active, command: gridPlayback.command(for: asset.id),
-      slideshowPlaybackID: slideshowPlaybackID)
+      slideshowPlaybackID: slideshowPlaybackID, repeatsVideo: repeatsVideo)
   }
 
   private var fullHeader: some View {
@@ -256,7 +268,8 @@ struct VideoViewerTile: View {
       }
       .foregroundStyle(.white)
       .viewerFrame(minWidth: 60, idealWidth: 160, maxWidth: .infinity, alignment: .leading)
-      .help(asset.filename)
+      .background { fileDragHeader }
+      .help(fileDragHelp)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(asset.filename)
       if let photoMarkStore, photoMarkStore.isPhotoMarking {
@@ -292,7 +305,8 @@ struct VideoViewerTile: View {
         .foregroundStyle(.white)
         .lineLimit(1).truncationMode(.middle)
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-        .help(asset.filename)
+        .background { fileDragHeader }
+        .help(fileDragHelp)
       if !asset.isAudio || isMultiTile || photoMarkStore?.isPhotoMarking == true {
         Menu {
           if isMultiTile {
@@ -338,6 +352,22 @@ struct VideoViewerTile: View {
     }
     .viewerPadding(.horizontal, 6).viewerPadding(.vertical, 4)
     .accessibilityIdentifier("video.header.compact")
+  }
+
+  @ViewBuilder private var fileDragHeader: some View {
+    if let photoMarkStore, photoMarkStore.imagesPerPage > 1, asset.isVideo {
+      ExternalFileDragRegion(store: photoMarkStore, asset: asset,
+        isEnabled: !photoMarkStore.frameLayout.isEditing)
+        .accessibilityHidden(true)
+    }
+  }
+
+  private var fileDragHelp: String {
+    if let store = photoMarkStore, store.imagesPerPage > 1, asset.isVideo,
+      store.selectedURLs.contains(asset.id) {
+      return asset.filename + "\n" + BatchActionsL10n.text("drag.help")
+    }
+    return asset.filename
   }
 
   private var playButton: some View {

@@ -187,10 +187,16 @@ final class OverviewNativeCellGeometryView: NSView {
   private(set) weak var registry: OverviewNativeCellGeometryRegistry?
   private(set) var assetID: URL?
   private(set) var scope: OverviewNativeCellGeometryScope?
+  private var lastLayoutFrame: CGRect?
 
   func configure(registry: OverviewNativeCellGeometryRegistry, assetID: URL,
-    scope: OverviewNativeCellGeometryScope) {
+    scope: OverviewNativeCellGeometryScope, layoutFrame: CGRect? = nil) {
+    // An ancestor may move without changing this view's local frame. Treat
+    // the SwiftUI frame only as an invalidation hint. The registry still
+    // measures native coordinates after layout for actual membership.
     let changed = self.registry !== registry || self.assetID != assetID || self.scope != scope
+      || lastLayoutFrame != layoutFrame
+    lastLayoutFrame = layoutFrame
     if self.registry !== registry { self.registry?.remove(self) }
     self.registry = registry
     self.assetID = assetID
@@ -205,6 +211,7 @@ final class OverviewNativeCellGeometryView: NSView {
     registry = nil
     assetID = nil
     scope = nil
+    lastLayoutFrame = nil
   }
 
   override var frame: NSRect {
@@ -258,16 +265,17 @@ struct OverviewNativeCellGeometry: NSViewRepresentable {
   let registry: OverviewNativeCellGeometryRegistry
   let assetID: URL
   let scope: OverviewNativeCellGeometryScope
+  var layoutFrame: CGRect? = nil
 
   func makeNSView(context: Context) -> OverviewNativeCellGeometryView {
     let view = OverviewNativeCellGeometryView(frame: .zero)
     view.setAccessibilityElement(false)
-    view.configure(registry: registry, assetID: assetID, scope: scope)
+    view.configure(registry: registry, assetID: assetID, scope: scope, layoutFrame: layoutFrame)
     return view
   }
 
   func updateNSView(_ view: OverviewNativeCellGeometryView, context: Context) {
-    view.configure(registry: registry, assetID: assetID, scope: scope)
+    view.configure(registry: registry, assetID: assetID, scope: scope, layoutFrame: layoutFrame)
   }
 
   static func dismantleNSView(_ view: OverviewNativeCellGeometryView, coordinator: ()) {

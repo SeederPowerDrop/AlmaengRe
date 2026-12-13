@@ -24,13 +24,21 @@ struct PhotoMarkFileIdentity: Sendable, Hashable {
 
     let values = try? freshURL.resourceValues(forKeys: [.volumeUUIDStringKey])
     let volumeUUID = values?.volumeUUIDString
-    let volume = volumeUUID.map { "uuid=\($0)" } ?? "device=\(info.st_dev)"
-    let seconds = Int64(info.st_birthtimespec.tv_sec)
-    let nanoseconds = Int64(info.st_birthtimespec.tv_nsec)
-    let identity = Self(key: "file:v2:\(volume):\(info.st_ino):\(seconds):\(nanoseconds)",
-      fileNumber: UInt64(info.st_ino), birthSeconds: seconds,
-      birthNanoseconds: nanoseconds, volumeUUID: volumeUUID)
+    guard let identity = observed(fileNumber: UInt64(info.st_ino),
+      birth: info.st_birthtimespec, device: info.st_dev, volumeUUID: volumeUUID) else { return nil }
     return entryPath.map { identity.forArchiveEntry($0) } ?? identity
+  }
+
+  /// Directory enumeration can supply the same inode and exact birth timespec
+  /// as stat without reopening every path. Keep the saved v2 key byte-identical.
+  static func observed(fileNumber: UInt64, birth: timespec, device: dev_t,
+    volumeUUID: String?) -> Self? {
+    guard fileNumber != 0, birth.tv_sec != 0 || birth.tv_nsec != 0 else { return nil }
+    let volume = volumeUUID.map { "uuid=\($0)" } ?? "device=\(device)"
+    let seconds = Int64(birth.tv_sec), nanoseconds = Int64(birth.tv_nsec)
+    return Self(key: "file:v2:\(volume):\(fileNumber):\(seconds):\(nanoseconds)",
+      fileNumber: fileNumber, birthSeconds: seconds,
+      birthNanoseconds: nanoseconds, volumeUUID: volumeUUID)
   }
 
   /// Archive members share the container's identity, never their temporary extraction path.

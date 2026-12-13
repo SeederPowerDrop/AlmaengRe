@@ -37,3 +37,5 @@
 "overview.audio.file" = "Audio File";
 "overview.video.preview.help" = "Hover over the play button to preview this video without sound. Move away to stop.";
 "overview.audio.preview.help" = "Hover over the play button to hear an audio preview. Move away to stop.";
+"video.repeat" = "Repeat";
+"video.repeat.help" = "Start the current video again when it reaches the end.";

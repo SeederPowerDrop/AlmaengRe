@@ -5,6 +5,12 @@ struct SessionLocation: Codable, Equatable, Sendable {
   var url: URL
   var bookmark: Data?
 
+  /// Metadata-only construction while a bounded worker prepares the bookmark.
+  init(url: URL, bookmark: Data?) {
+    self.url = url
+    self.bookmark = bookmark
+  }
+
   init(url: URL) {
     self.url = url
     bookmark = (try? url.bookmarkData(options: [.withSecurityScope],
@@ -16,8 +22,16 @@ struct SessionLocation: Codable, Equatable, Sendable {
   func resolve() throws -> URL {
     guard let bookmark else { return url }
     var stale = false
-    return try URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope, .withoutUI],
+    if let scoped = try? URL(resolvingBookmarkData: bookmark,
+      options: [.withSecurityScope, .withoutUI, .withoutMounting],
+      relativeTo: nil, bookmarkDataIsStale: &stale) { return scoped }
+    // Older sessions also contain ordinary bookmarks when the scoped agent
+    // was unavailable. They must be resolved without the security-scope flag.
+    let resolved = try URL(resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting],
       relativeTo: nil, bookmarkDataIsStale: &stale)
+    if url.resolvingSymlinksInPath().path == resolved.resolvingSymlinksInPath().path,
+      (try? url.checkResourceIsReachable()) == true { return url }
+    return resolved
   }
 }
 

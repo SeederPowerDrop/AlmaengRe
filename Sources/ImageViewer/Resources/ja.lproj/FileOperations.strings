@@ -65,3 +65,27 @@
 "preview.lens" = "レンズ";
 "preview.metadataUnavailable" = "追加情報を読み取れませんでした。";
 "preview.path" = "ファイルの場所";
+"folder.copy" = "フォルダをコピー";
+"folder.cut" = "フォルダを切り取り";
+"folder.paste" = "このフォルダにペースト";
+"folder.copy.help" = "貼り付け先のフォルダを右クリックしてください。";
+"folder.cut.help" = "切り取ったフォルダはペースト時に移動します。";
+"folder.working" = "フォルダを処理中…";
+"folder.trash.title" = "フォルダをゴミ箱に入れる";
+"folder.trash.message" = "「%@」とその中のすべてのファイルおよびサブフォルダをゴミ箱に入れますか？";
+"folder.error.title" = "フォルダ操作を完了できません";
+"folder.error.source" = "操作するフォルダを選択してください。";
+"folder.error.sourceChanged" = "選択したフォルダが変更されました。選び直してください。";
+"folder.error.insideSource" = "フォルダ自体やそのサブフォルダにはペーストできません。";
+"folder.error.copyKept" = "フォルダをコピーしましたが、元のフォルダを移動できませんでした。コピー先：%@\n%@";
+
+"drop.operation" = "操作";
+"drop.details" = "詳細設定";
+"drop.prefix" = "名前の先頭に追加";
+"drop.suffix" = "名前の末尾に追加";
+"drop.format" = "画像形式";
+"drop.keepFormat" = "元の形式を保持";
+"drop.convertCopy" = "変換してコピー";
+"drop.conversionHint" = "静止画を選択した形式に変換してコピーを保存します。";
+"drop.extensionMismatch" = "同じ形式の拡張子を指定してください。画像形式を変更するには「変換してコピー」を使用してください。";
+"drop.conversionUnavailable" = "形式の変換は静止画をコピーするときに使用できます。";

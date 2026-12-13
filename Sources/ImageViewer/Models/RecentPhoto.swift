@@ -4,7 +4,10 @@ import Foundation
 /// The optional JPEG is a bounded preview; full-size image pixels are never kept.
 struct RecentPhoto: Codable, Identifiable, Equatable, Sendable {
   let id: String
-  let location: SessionLocation
+  var location: SessionLocation
+  /// Keeps a newly recorded photo openable across an immediate quit or folder
+  /// move, before its individual bookmark finishes on the file worker.
+  let collectionLocation: SessionLocation?
   let archiveEntryPath: String?
   let filename: String
   let lastViewed: Date
@@ -12,9 +15,11 @@ struct RecentPhoto: Codable, Identifiable, Equatable, Sendable {
   let byteCount: Int64?
   var thumbnailData: Data?
 
-  init(asset: ImageAsset, lastViewed: Date = Date(), thumbnailData: Data? = nil) {
+  init(asset: ImageAsset, lastViewed: Date = Date(), thumbnailData: Data? = nil,
+    location: SessionLocation? = nil, collectionLocation: SessionLocation? = nil) {
     id = asset.sessionID
-    location = SessionLocation(url: asset.archiveOrigin?.archiveURL ?? asset.url)
+    self.location = location ?? SessionLocation(url: asset.archiveOrigin?.archiveURL ?? asset.url)
+    self.collectionLocation = collectionLocation
     archiveEntryPath = asset.archiveOrigin?.entryPath
     filename = asset.filename
     self.lastViewed = lastViewed
@@ -23,9 +28,35 @@ struct RecentPhoto: Codable, Identifiable, Equatable, Sendable {
     self.thumbnailData = thumbnailData
   }
 
+  init(relocating photo: RecentPhoto, to location: SessionLocation,
+    collectionLocation: SessionLocation? = nil) {
+    id = photo.sessionID(for: location.url)
+    self.location = location
+    self.collectionLocation = collectionLocation
+    archiveEntryPath = photo.archiveEntryPath
+    filename = photo.filename
+    lastViewed = photo.lastViewed
+    modificationDate = photo.modificationDate
+    byteCount = photo.byteCount
+    thumbnailData = photo.thumbnailData
+  }
+
   /// Resolve on explicit opening. The caller keeps security-scoped access alive
   /// while the library is open, just as for any other SessionLocation.
-  func resolvedSourceURL() throws -> URL { try location.resolve().standardizedFileURL }
+  var fallbackAccessLocation: SessionLocation? {
+    guard location.bookmark == nil, let collectionLocation else { return nil }
+    let expected = archiveEntryPath == nil ? location.url.deletingLastPathComponent() : location.url
+    return collectionLocation.url.standardizedFileURL == expected.standardizedFileURL ? collectionLocation : nil
+  }
+
+  func resolvedSourceURL(collectionURL: URL? = nil) throws -> URL {
+    if let parent = fallbackAccessLocation {
+      let resolved = try collectionURL ?? parent.resolve()
+      return (archiveEntryPath == nil ? resolved.appendingPathComponent(location.url.lastPathComponent)
+        : resolved).standardizedFileURL
+    }
+    return try location.resolve().standardizedFileURL
+  }
 
   /// Bookmark resolution may find a moved file/archive. Use its resolved source
   /// to identify the selected photo in the newly opened collection.

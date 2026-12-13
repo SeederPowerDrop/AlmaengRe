@@ -31,10 +31,10 @@ struct SingleMediaPlaybackControlsLayoutTests {
     let gutter: CGFloat = 40
     let height: CGFloat = 1200
     let root = VStack(spacing: 16) {
-      SingleMediaPlaybackControls(state: muted, asset: video, autoplay: .constant(true))
-      SingleMediaPlaybackControls(state: audible, asset: video, autoplay: .constant(true))
-      SingleMediaPlaybackControls(state: session, asset: video, autoplay: .constant(true))
-      SingleMediaPlaybackControls(state: paused, asset: video, autoplay: .constant(false))
+      SingleMediaPlaybackControls(state: muted, asset: video, autoplay: .constant(true), repeatsVideo: .constant(false))
+      SingleMediaPlaybackControls(state: audible, asset: video, autoplay: .constant(true), repeatsVideo: .constant(true))
+      SingleMediaPlaybackControls(state: session, asset: video, autoplay: .constant(true), repeatsVideo: .constant(true))
+      SingleMediaPlaybackControls(state: paused, asset: video, autoplay: .constant(false), repeatsVideo: .constant(false))
       SingleMediaPlaybackOptions(autoplay: .constant(true)).padding(16)
       Spacer(minLength: 0)
     }
