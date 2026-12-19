@@ -137,7 +137,7 @@ struct PhotoMarkTrackingReportSheet: View {
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
         .disabled(!canDeleteReports)
-        .help(PhotoMarkReportL10n.text("delete.one"))
+        .viewerHelp(PhotoMarkReportL10n.text("delete.one"))
         .accessibilityLabel(PhotoMarkReportL10n.text("delete.one"))
         .accessibilityIdentifier("classification.report.delete")
       }

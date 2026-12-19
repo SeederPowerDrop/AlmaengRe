@@ -30,7 +30,27 @@ struct SidebarView: View {
       assetID: store.currentAsset?.id), placement: placement, isRightToLeft: layoutDirection == .rightToLeft)
   }
 
+  // A focus change only updates the two row highlights and the scroll task.
+  // Keep the lazy stack, its native bridge and the folder header mounted.
+  private struct PanelInputs: Equatable {
+    let store: ObjectIdentifier
+    let library, order: UUID
+    let folder, language: String
+    let placement: ThumbnailPanelPlacement
+    let width: CGFloat
+    let selectionCount: Int
+    let rtl: Bool
+  }
+
   var body: some View {
+    let inputs = PanelInputs(store: ObjectIdentifier(store), library: store.libraryRevision,
+      order: store.assetOrderRevision, folder: store.activeFolderName,
+      language: L10n.languageIdentifier, placement: placement, width: panelWidth,
+      selectionCount: store.selectedURLs.count, rtl: layoutDirection == .rightToLeft)
+    ViewerControlSurface(inputs: inputs) { panel }.equatable()
+  }
+
+  private var panel: some View {
     Group {
       if placement.isHorizontal {
         horizontalPanel
@@ -72,7 +92,9 @@ struct SidebarView: View {
           .background { nativeScrollAnchor() }
           .viewerPadding(8)
         }
-        .task(id: focusScrollRequest) { await revealCurrent(with: proxy) }
+        .background {
+          SidebarFocusFollower(store: store, placement: placement) { await revealCurrent(with: proxy) }
+        }
       }
     }
     .frame(width: panelWidth)
@@ -95,7 +117,9 @@ struct SidebarView: View {
           .viewerPadding(.horizontal, 10)
           .viewerPadding(.vertical, 8)
         }
-        .task(id: focusScrollRequest) { await revealCurrent(with: proxy) }
+        .background {
+          SidebarFocusFollower(store: store, placement: placement) { await revealCurrent(with: proxy) }
+        }
       }
     }
     .frame(height: 112)
@@ -114,7 +138,7 @@ struct SidebarView: View {
           .font(ViewerUIMetrics.font(size: 12, weight: .semibold))
           .lineLimit(1)
           .truncationMode(.middle)
-          .help(store.activeFolderName)
+          .viewerHelp(store.activeFolderName)
         Text(MotionMediaL10n.format("items.count", store.assets.count))
           .font(ViewerUIMetrics.font(size: 11))
           .foregroundStyle(.secondary)
@@ -251,8 +275,44 @@ private struct SidebarThumbnailRow: View {
   let onBitmapStateApplied: (@MainActor (ThumbnailBitmapStateEvent) -> Void)?
 
   var body: some View {
-    let isSelected = store.selectedURLs.contains(asset.url)
-    let isCurrent = store.currentIndex == index
+    let selected = store.selectedURLs.contains(asset.url)
+    SidebarRowContent(store: store, index: index, asset: asset, collectionRevision: collectionRevision,
+      placement: placement, width: width, height: height, scrollGeometry: scrollGeometry,
+      onBitmapStateApplied: onBitmapStateApplied, isSelected: selected, isCurrent: store.currentIndex == index,
+      marksSelection: selected && store.selectedURLs.count > 1, usesNativeScroll: store.assets.count >= 512,
+      isSuppressed: visibilityGate.isWindowSuppressed)
+      .equatable()
+  }
+}
+
+/// Most realized rows keep their selection, text and pixels on a page turn.
+/// The observer above projects only the state used to draw this row.
+private struct SidebarRowContent: View, Equatable {
+  let store: AppStore
+  let index: Int
+  let asset: ImageAsset
+  let collectionRevision: UUID
+  let placement: ThumbnailPanelPlacement
+  let width: CGFloat
+  let height: CGFloat
+  let scrollGeometry: SidebarNativeScrollGeometry
+  let onBitmapStateApplied: (@MainActor (ThumbnailBitmapStateEvent) -> Void)?
+  let isSelected: Bool
+  let isCurrent: Bool
+  let marksSelection: Bool
+  let usesNativeScroll: Bool
+  let isSuppressed: Bool
+
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.store === rhs.store && lhs.index == rhs.index && lhs.asset == rhs.asset
+      && lhs.collectionRevision == rhs.collectionRevision && lhs.placement == rhs.placement
+      && lhs.width == rhs.width && lhs.height == rhs.height && lhs.scrollGeometry === rhs.scrollGeometry
+      && lhs.isSelected == rhs.isSelected && lhs.isCurrent == rhs.isCurrent
+      && lhs.marksSelection == rhs.marksSelection && lhs.usesNativeScroll == rhs.usesNativeScroll
+      && lhs.isSuppressed == rhs.isSuppressed
+  }
+
+  var body: some View {
     Button {
       store.selectForBatch(index: index, modifiers: NSEvent.modifierFlags)
     } label: {
@@ -298,9 +358,9 @@ private struct SidebarThumbnailRow: View {
     .accessibilityLabel(asset.filename)
     .accessibilityValue(L10n.text(isSelected ? "선택됨" : "선택 안 됨"))
     .accessibilityAddTraits(isSelected ? .isSelected : [])
-    .help(asset.filename)
+    .viewerHelp(asset.filename)
     .background {
-      if isCurrent, store.assets.count >= 512 {
+      if isCurrent, usesNativeScroll {
         nativeScrollAnchor(index: index)
       }
     }
@@ -314,7 +374,7 @@ private struct SidebarThumbnailRow: View {
       thumbnailPipeline: store.thumbnailPipeline,
       pipeline: store.pipeline,
       maxPixelSize: 192,
-      defersLoading: visibilityGate.isWindowSuppressed,
+      defersLoading: isSuppressed,
       onBitmapStateApplied: onBitmapStateApplied
     )
     .frame(width: width, height: height)
@@ -326,7 +386,7 @@ private struct SidebarThumbnailRow: View {
         .allowsHitTesting(false)
     }
     .overlay(alignment: .topTrailing) {
-      if isSelected && store.selectedURLs.count > 1 {
+      if marksSelection {
         Image(systemName: "checkmark.circle.fill")
           .font(ViewerUIMetrics.font(size: 13))
           .symbolRenderingMode(.palette)
@@ -342,6 +402,23 @@ private struct SidebarThumbnailRow: View {
     SidebarNativeScrollAnchor(geometry: scrollGeometry, revision: collectionRevision, index: index)
       .allowsHitTesting(false)
       .accessibilityHidden(true)
+  }
+}
+
+private struct SidebarFocusFollower: View {
+  @ObservedObject var store: AppStore
+  @Environment(\.layoutDirection) private var direction
+  let placement: ThumbnailPanelPlacement
+  let follow: @MainActor () async -> Void
+
+  var body: some View {
+    let request = SidebarScrollRequest(focus: OverviewFocusScrollRequest(
+      collectionRevision: store.assetOrderRevision, assetID: store.currentAsset?.id),
+      placement: placement, isRightToLeft: direction == .rightToLeft)
+    Color.clear.frame(width: 0, height: 0)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+      .task(id: request) { await follow() }
   }
 }
 

@@ -86,7 +86,8 @@ struct ViewerImageTile: View {
         awaitsPreviewGeometry: baseScaleMode == .fit && adjustments.isIdentity
           && (itemCount > 4 || ImageFormatRegistry.cameraRAWExtensions.contains(asset.fileExtension))
           && (loader.presentation?.request.asset.id != asset.id
-            || loader.presentation?.request.adjustments != adjustments)
+            || loader.presentation?.request.adjustments != adjustments),
+        isMultiImagePage: itemCount > 1
       )
 
       ZStack {
@@ -121,23 +122,23 @@ struct ViewerImageTile: View {
       }
       .overlay(alignment: .bottomTrailing) {
         if let shown = loader.presentation?.request.asset, shown.id != asset.id {
-          HStack(spacing: 7) {
-            ProgressView().controlSize(.small)
-            Text(asset.filename)
-              .font(ViewerUIMetrics.font(.caption))
-              .lineLimit(1)
-              .truncationMode(.middle)
-          }
-          .foregroundStyle(.white)
-          .viewerPadding(.horizontal, 11)
-          .viewerPadding(.vertical, 8)
-          .background(.black.opacity(0.78), in: Capsule())
-          .frame(maxWidth: 260, alignment: .trailing)
-          .viewerPadding(12)
-          .help(L10n.text("이미지 로딩"))
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel(Text("\(L10n.text("이미지 로딩")): \(asset.filename)"))
-          .allowsHitTesting(false)
+          // A warm cache can replace these pixels in the same display cycle.
+          // Show the new target immediately without mounting a native spinning
+          // indicator per retained image for the duration of that cycle.
+          (Text(Image(systemName: "hourglass")) + Text(verbatim: "  " + asset.filename))
+            .font(ViewerUIMetrics.font(.caption))
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .foregroundStyle(.white)
+            .viewerPadding(.horizontal, 11)
+            .viewerPadding(.vertical, 8)
+            .background(.black.opacity(0.78), in: Capsule())
+            .frame(maxWidth: 260, alignment: .trailing)
+            .viewerPadding(12)
+            .viewerHelp(L10n.text("이미지 로딩"))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("\(L10n.text("이미지 로딩")): \(asset.filename)"))
+            .allowsHitTesting(false)
         }
       }
       .onChange(of: request, initial: true) { _, request in
@@ -166,7 +167,7 @@ struct ViewerImageTile: View {
         if let onExitFocus {
           Button(action: onExitFocus) { Image(systemName: "xmark") }
             .buttonStyle(ViewerToolButtonStyle())
-            .help("집중 보기 종료 (Esc)")
+            .viewerHelp(L10n.text("집중 보기 종료 (Esc)"))
             .accessibilityLabel("집중 보기 종료 (Esc)")
         }
         if filenameDisplaySize.isVisible {
@@ -180,7 +181,7 @@ struct ViewerImageTile: View {
                   .accessibilityHidden(true)
               }
             }
-            .help(multiFileDragHelp)
+            .viewerHelp(multiFileDragHelp)
         }
 
         Spacer(minLength: 8)
@@ -198,7 +199,7 @@ struct ViewerImageTile: View {
         if let onShowControls {
           Button(action: onShowControls) { Image(systemName: "slider.horizontal.3") }
             .buttonStyle(ViewerToolButtonStyle())
-            .help("조작창 표시")
+            .viewerHelp(L10n.text("조작창 표시"))
             .accessibilityLabel("조작창 표시")
         }
       }
@@ -317,7 +318,9 @@ struct ViewerImageTile: View {
       && presentation?.request.adjustments == adjustments ? presentation?.frame : nil
     // Fitting follows the displayed crop/orientation. Source dimensions describe
     // the uncropped file and are reserved for actual-pixel geometry.
-    let pixelSize = frame.map { CGSize(width: $0.image.width, height: $0.image.height) }
+    let prior = itemCount > 1 && baseScaleMode == .fit && adjustments.isIdentity
+      ? loader.priorFittedSize(for: asset, prefersHDR: prefersHDR) : nil
+    let pixelSize = frame.map { CGSize(width: $0.image.width, height: $0.image.height) } ?? prior
     return ImageScaleGeometry.requestedPixels(
       mode: baseScaleMode,
       pixelSize: pixelSize,
@@ -330,12 +333,14 @@ struct ViewerImageTile: View {
   }
 
   private func load(_ request: ViewerFrameRequest) {
+    let departing = itemCount > 4 && loader.presentation?.request.asset.id != request.asset.id
+      ? loader.presentation?.frame : nil
     loader.load(request, cachedRender: { [pipeline, itemCount] request in
       await pipeline.setViewerVisibleItemCount(itemCount,
         prefersUneditedRAWFrames: request.adjustments.isIdentity
           && ImageFormatRegistry.cameraRAWExtensions.contains(request.asset.fileExtension))
       return await pipeline.cachedStillFrame(for: request.asset, maxPixelSize: request.maxPixelSize,
-        adjustments: request.adjustments, prefersHDR: request.prefersHDR)
+        adjustments: request.adjustments, prefersHDR: request.prefersHDR, departing: departing)
     }, cachedPreview: { [thumbnailPipeline] request in
       guard request.adjustments.isIdentity,
         let image = await thumbnailPipeline.cachedMemoryPreview(for: request.asset,
@@ -345,7 +350,8 @@ struct ViewerImageTile: View {
       if request.adjustments.isIdentity {
         do {
           let image = try await thumbnailPipeline.browsingThumbnail(for: request.asset,
-            prefersEmbeddedViewerPreview: itemCount > 1)
+            prefersEmbeddedViewerPreview: itemCount > 1,
+            isDenseViewerPreview: request.loadingPolicy == .responsive)
           return RenderedFrame(image: image, frameIndex: 0, frameCount: 1, duration: nil)
         } catch is CancellationError {
           throw CancellationError()
@@ -359,7 +365,8 @@ struct ViewerImageTile: View {
     }, render: { [pipeline] request, index in
       try await pipeline.renderFrame(url: request.asset.url, frameIndex: index,
         maxPixelSize: request.maxPixelSize, adjustments: request.adjustments,
-        prefersHDR: request.prefersHDR, isDenseViewerDetail: request.loadingPolicy == .responsive)
+        prefersHDR: request.prefersHDR, isDenseViewerDetail: request.loadingPolicy == .responsive,
+        isMultiImagePage: request.isMultiImagePage)
     }, onReady: onPresentationReady)
   }
 }

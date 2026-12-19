@@ -7,6 +7,112 @@ import Testing
 @MainActor
 @Suite("빠른 이미지 이동 중 표시 유지와 비동기 프레임 교체")
 struct ViewerFrameLoaderTests {
+  @Test("소수 다중보기 왕복에서 정밀 프레임의 비율만 재사용하고 단일 보기에는 전달하지 않는다")
+  func priorSizeForSmallGrid() async throws {
+    for multiple in [false, true] {
+      let loader = ViewerFrameLoader()
+      defer { loader.stop() }
+      let first = ImageAsset(url: URL(fileURLWithPath: "/portrait.dng"),
+        byteCount: 203, modificationDate: Date(timeIntervalSinceReferenceDate: 3))
+      let next = ImageAsset(url: URL(fileURLWithPath: "/other.jpg"),
+        byteCount: 101, modificationDate: Date(timeIntervalSinceReferenceDate: 4))
+      let bitmap = try frame(width: 768)
+      for asset in [first, next] {
+        let request = ViewerFrameRequest(asset: asset, maxPixelSize: 768, adjustments: .identity,
+          prefersHDR: true, isMultiImagePage: multiple)
+        loader.load(request, cachedRender: { _ in bitmap }, preview: { _ in bitmap },
+          render: { _, _ in bitmap })
+        try await waitUntil { loader.presentation?.request == request }
+      }
+      #expect(loader.priorFittedSize(for: first, prefersHDR: true)?.width == (multiple ? 768 : nil))
+      #expect(loader.priorFittedSize(for: first, prefersHDR: false) == nil)
+      let changed = ImageAsset(url: first.url, byteCount: 99, modificationDate: first.modificationDate)
+      #expect(loader.priorFittedSize(for: changed, prefersHDR: true) == nil)
+    }
+  }
+
+  @Test("미완료 RAW를 빠르게 넘길 때 소수 다중보기에서만 이전 페이지의 현상을 늦춘다")
+  func repeatedQualityRAWPage() async throws {
+    for multiple in [true, false] {
+      var time: TimeInterval = 0
+      let settling = ControlledViewerSettling()
+      let loader = ViewerFrameLoader(now: { time }, waitForSettling: { await settling.wait($0) })
+      defer { loader.stop(); Task { await settling.releaseAll() } }
+      let bitmap = try frame(width: 1024)
+      for index in 0..<3 {
+        time = [0, 0.35, 1.2][index]
+        let page = ViewerFrameRequest(
+          asset: ImageAsset(url: URL(fileURLWithPath: "/small-page-\(index).dng"),
+            byteCount: 100, modificationDate: nil),
+          maxPixelSize: 1024, adjustments: .identity, prefersHDR: true,
+          awaitsPreviewGeometry: true, isMultiImagePage: multiple)
+        loader.load(page, preview: { _ in bitmap }, render: { _, _ in bitmap })
+        try await waitUntil { await settling.delays.count == index + 1 }
+        try await waitUntil { loader.presentation?.request == page }
+      }
+      #expect(await settling.delays == [.milliseconds(280), .milliseconds(multiple ? 450 : 280), .milliseconds(280)])
+    }
+  }
+
+  @Test("정지한 RAW 페이지의 실제 표시 크기만 기억하고 비율 확인과 연속 입력에는 보호 대기를 둔다")
+  func fittedDenseRAWReturn() async throws {
+    var time: TimeInterval = 0
+    let settling = ControlledViewerSettling()
+    let loader = ViewerFrameLoader(now: { time }, waitForSettling: { await settling.wait($0) })
+    defer { loader.stop(); Task { await settling.releaseAll() } }
+    let bitmap = try frame(width: 1024)
+    func raw(_ slot: Int) -> ViewerFrameRequest {
+      let asset = ImageAsset(url: URL(fileURLWithPath: "/return-raw-\(slot).dng"),
+        byteCount: 100, modificationDate: Date(timeIntervalSinceReferenceDate: 1))
+      return ViewerFrameRequest(asset: asset, maxPixelSize: 1024, adjustments: .identity,
+        prefersHDR: true, loadingPolicy: .responsive)
+    }
+    loader.load(raw(0), cachedRender: { _ in bitmap }, preview: { _ in bitmap }, render: { _, _ in bitmap })
+    try await waitUntil { loader.presentation?.request == raw(0) }
+    time = 1
+    var next = raw(1)
+    next.awaitsPreviewGeometry = true
+    loader.load(next, preview: { _ in bitmap }, render: { _, _ in bitmap })
+    try await waitUntil { await settling.delays.count == 1 }
+    try await waitUntil { loader.presentation?.request == next }
+    #expect(loader.priorFittedSize(for: raw(0).asset, prefersHDR: true)?.width == 1024)
+    #expect(loader.priorFittedSize(for: raw(0).asset, prefersHDR: false) == nil)
+    let changed = ImageAsset(url: raw(0).asset.url, byteCount: 101, modificationDate: raw(0).asset.modificationDate)
+    #expect(loader.priorFittedSize(for: changed, prefersHDR: true) == nil)
+    loader.load(raw(1), preview: { _ in bitmap }, render: { _, _ in bitmap })
+    try await waitUntil { await settling.delays.count == 2 }
+    time = 1.05
+    loader.load(raw(2), preview: { _ in bitmap }, render: { _, _ in bitmap })
+    try await waitUntil { await settling.delays.count == 3 }
+    #expect(await settling.delays == [.milliseconds(450), .milliseconds(120), .milliseconds(450)])
+    loader.stop()
+    #expect(loader.priorFittedSize(for: raw(0).asset, prefersHDR: true) == nil)
+  }
+
+  @Test("정밀 표시 후 천천히 넘긴 페이지만 일찍 보완하고 연속 입력은 대기한다")
+  func deliberateDensePageTurn() async throws {
+    var time: TimeInterval = 0
+    let settling = ControlledViewerSettling()
+    let loader = ViewerFrameLoader(now: { time }, waitForSettling: { await settling.wait($0) })
+    defer { loader.stop(); Task { await settling.releaseAll() } }
+    let bitmap = try frame(width: 1024)
+    for index in 0..<3 {
+      var page = request(index)
+      page.loadingPolicy = .responsive
+      loader.load(page, preview: { _ in bitmap }, render: { _, _ in bitmap })
+      try await waitUntil { await settling.delays.count == index + 1 }
+      if index == 0 {
+        await settling.release(0)
+        try await waitUntil { loader.presentation?.request == page }
+        await drainResumedTasks()
+        time = 1
+      } else {
+        time += 0.05
+      }
+    }
+    #expect(await settling.delays == [.milliseconds(450), .milliseconds(210), .milliseconds(450)])
+  }
+
   @Test("다중보기의 비율 보완은 첫 입력부터 기다린 시간을 차감한다", arguments: ["jpg", "dng"])
   func denseGeometryKeepsOriginalQuietWindow(ext: String) async throws {
     var time: TimeInterval = 0

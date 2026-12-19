@@ -350,7 +350,7 @@ struct ThumbnailImageView: View {
       .foregroundStyle(.secondary)
       .viewerPadding(geometry.size.height < 64 ? 3 : 8)
       .frame(width: geometry.size.width, height: geometry.size.height)
-      .help(reason)
+      .viewerHelp(reason)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(reason)
     }

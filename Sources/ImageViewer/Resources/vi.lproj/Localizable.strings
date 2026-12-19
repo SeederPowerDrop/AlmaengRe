@@ -887,6 +887,7 @@
 "startup.restoreWorkspace" = "Mở lại thư mục trước đó khi khởi động";
 "update.complete" = "Đã cập nhật lên AlmaengRe %@";
 "update.summary.1.6" = "Bạn có thể sao chép, di chuyển hoặc hiển thị thư mục trong Finder từ cây thư mục, và chọn mở lại thư mục trước đó khi khởi động.";
+"update.summary.1.6.1" = "Đã cải thiện việc duyệt ảnh và xem trước video. Bạn có thể bật hoặc tắt chú giải có phím tắt ở màn hình chính hoặc trong phần Cài đặt.";
 
 "edited.save.title" = "Lưu ảnh đã chỉnh sửa…";
 

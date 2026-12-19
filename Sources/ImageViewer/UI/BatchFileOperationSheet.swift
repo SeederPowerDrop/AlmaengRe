@@ -182,7 +182,7 @@ struct BatchFileOperationSheet: View {
         Text(destinationFolder?.path ?? FileOperationsL10n.text("destination.none"))
           .font(ViewerUIMetrics.font(.callout)).foregroundStyle(.secondary)
           .lineLimit(2).truncationMode(.middle)
-          .help(destinationFolder?.path ?? "")
+          .viewerHelp(destinationFolder?.path ?? "")
           .accessibilityIdentifier("fileOperation.destination")
       }
       Spacer(minLength: 8)

@@ -50,7 +50,7 @@ struct WatermarkPlacementPreview: View {
                 onDrop(point, !originalRect.contains(proposed))
               })
             .accessibilityLabel(WatermarkL10n.text("drag.help"))
-            .help(WatermarkL10n.text("drag.help"))
+            .viewerHelp(WatermarkL10n.text("drag.help"))
         }
       }
       .coordinateSpace(name: "watermarkStage")

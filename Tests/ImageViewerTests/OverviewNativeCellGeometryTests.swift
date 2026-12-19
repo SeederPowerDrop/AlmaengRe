@@ -37,6 +37,57 @@ struct OverviewNativeCellGeometryTests {
       window.orderOut(nil); window.contentView = nil; window.close()
     }
   }
+  // An ordinary AppKit document resize clamps the clip by itself. Model the
+  // SwiftUI ordering where the scrollable extent changes before the origin.
+  private final class FilterClip: NSClipView {
+    var filtered = false
+    override func constrainBoundsRect(_ proposedBounds: NSRect) -> NSRect {
+      var result = super.constrainBoundsRect(proposedBounds)
+      if filtered { result.origin.y = 0 }
+      return result
+    }
+  }
+
+  @Test("분류로 문서가 줄면 낡은 세로 위치만 복구하고 유효한 스크롤과 실시간 제스처는 유지한다")
+  func collectionChangeClampsStaleOffset() async throws {
+    let host = Host()
+    let clip = FilterClip(frame: host.scroll.contentView.frame)
+    host.scroll.contentView = clip
+    host.scroll.documentView = host.document
+    host.scroll.tile()
+    let gate = OverviewRefinementGate(quietInterval: .milliseconds(25), observesWindowVisibility: false)
+    let anchor = OverviewScrollMotionView(frame: .zero)
+    anchor.gate = gate
+    host.document.addSubview(anchor)
+    anchor.observe(host.scroll)
+    defer { anchor.stopObserving(); gate.stop(); host.close() }
+    clip.scroll(to: CGPoint(x: 0, y: 250))
+    gate.collectionChanged()
+    await nextMainQueueTurn()
+    #expect(clip.bounds.minY == 250)
+    gate.liveScrollBegan()
+    clip.scroll(to: CGPoint(x: 0, y: 75))
+    clip.filtered = true
+    try #require(clip.bounds.minY == 75)
+    gate.collectionChanged()
+    await nextMainQueueTurn()
+    #expect(clip.bounds.minY == 75)
+    gate.liveScrollEnded()
+    let deadline = ContinuousClock.now + .seconds(2)
+    while gate.isDeferring && ContinuousClock.now < deadline {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(clip.bounds.minY == 0)
+    #expect(!gate.isDeferring)
+    clip.filtered = false
+    clip.scroll(to: CGPoint(x: 0, y: 50))
+    clip.filtered = true
+    try #require(clip.bounds.minY == 50)
+    gate.collectionChanged()
+    await nextMainQueueTurn()
+    #expect(clip.bounds.minY == 0)
+  }
+
   private func scope(revision: UUID = UUID(), size: CGFloat = 150,
     width: CGFloat = 200, rtl: Bool = false) -> OverviewNativeCellGeometryScope {
     OverviewNativeCellGeometryScope(collectionRevision: revision, pointSize: size,

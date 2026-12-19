@@ -249,7 +249,7 @@ struct PhotoMapView: View {
           .viewerFrame(minHeight: 34)
       }
       .buttonStyle(ViewerActionButtonStyle())
-      .help(MapSelectionL10n.text("선택한 영역의 사진만 일반 뷰어에서 넘겨 봅니다."))
+      .viewerHelp(MapSelectionL10n.text("선택한 영역의 사진만 일반 뷰어에서 넘겨 봅니다."))
 
       Button { onShowSelection(.overview) } label: {
         Label(MapSelectionL10n.text("몽땅보기로 보기"), systemImage: "square.grid.2x2")
@@ -257,7 +257,7 @@ struct PhotoMapView: View {
           .viewerFrame(minHeight: 34)
       }
       .buttonStyle(ViewerActionButtonStyle(prominent: true))
-      .help(MapSelectionL10n.text("선택한 영역의 사진만 몽땅보기로 모아 봅니다."))
+      .viewerHelp(MapSelectionL10n.text("선택한 영역의 사진만 몽땅보기로 모아 봅니다."))
     }
     .controlSize(.large)
     .fixedSize()
@@ -279,7 +279,7 @@ struct PhotoMapView: View {
           Label(mode.title, systemImage: mode.symbol)
         }
         .buttonStyle(ViewerToolButtonStyle(isSelected: drawingMode == mode))
-        .help(mode != .move && !canAddArea ? areaLimitHelp : mode.instruction)
+        .viewerHelp(mode != .move && !canAddArea ? areaLimitHelp : mode.instruction)
         .accessibilityAddTraits(drawingMode == mode ? .isSelected : [])
         .disabled(isLoading || (mode != .move && !canAddArea))
       }
@@ -298,7 +298,7 @@ struct PhotoMapView: View {
       } label: {
         Label(L10n.text("현재 지도 영역"), systemImage: "viewfinder")
       }
-      .help(canAddArea ? MapSelectionL10n.text("현재 지도 범위를 새 영역으로 추가합니다.") : areaLimitHelp)
+      .viewerHelp(canAddArea ? MapSelectionL10n.text("현재 지도 범위를 새 영역으로 추가합니다.") : areaLimitHelp)
       .disabled(assets.isEmpty || isLoading || !canAddArea)
     }
     .controlSize(.small)
@@ -355,13 +355,13 @@ struct PhotoMapView: View {
           }
           .buttonStyle(ViewerToolButtonStyle(isSelected: activeAreaIndex == index))
           .accessibilityAddTraits(activeAreaIndex == index ? .isSelected : [])
-          .help(MapSelectionL10n.text("번호 손잡이를 드래그해 영역을 옮기세요."))
+          .viewerHelp(MapSelectionL10n.text("번호 손잡이를 드래그해 영역을 옮기세요."))
           Button { removeArea(at: index) } label: {
             Image(systemName: "xmark").font(ViewerUIMetrics.font(.caption).weight(.semibold)).viewerFrame(width: 22, height: 28)
           }
           .buttonStyle(.plain)
           .accessibilityLabel(MapSelectionL10n.format("영역 %lld 삭제", Int64(index + 1)))
-          .help(MapSelectionL10n.format("영역 %lld 삭제", Int64(index + 1)))
+          .viewerHelp(MapSelectionL10n.format("영역 %lld 삭제", Int64(index + 1)))
         }
       }
     }
@@ -371,7 +371,7 @@ struct PhotoMapView: View {
     HStack(spacing: 10) {
       Text(MapSelectionL10n.format("영역 %lld개 / 최대 3개", Int64(areas.count)))
         .font(ViewerUIMetrics.font(.caption).monospacedDigit()).foregroundStyle(.secondary)
-        .help(areaLimitHelp)
+        .viewerHelp(areaLimitHelp)
       Button(MapSelectionL10n.text("모두 해제")) {
         drawingMode = .move
         activeAreaIndex = nil
@@ -469,7 +469,7 @@ struct PhotoMapView: View {
       PhotoMapPreviewControls(preview: store.photoMapPreview)
         .disabled(isLoading)
       }
-      Text(asset.filename).font(ViewerUIMetrics.font(.caption)).lineLimit(1).help(asset.filename)
+      Text(asset.filename).font(ViewerUIMetrics.font(.caption)).lineLimit(1).viewerHelp(asset.filename)
       MapBatchActionsMenu(store: store, urls: [asset.url], title: BatchActionsL10n.text("map.photo"))
         .controlSize(.small)
       if pickedAssets.count > 1 {
@@ -521,7 +521,7 @@ struct PhotoMapView: View {
                 }
             }
             .buttonStyle(.plain)
-            .help(asset.filename)
+            .viewerHelp(asset.filename)
             .accessibilityLabel(asset.filename)
             .accessibilityAddTraits(index == pickedIndex ? .isSelected : [])
             .id(asset.id)
@@ -619,7 +619,7 @@ struct PhotoMapPreviewControls: View {
         Image(systemName: "minus").viewerFrame(width: 24, height: 28)
       }
       .disabled(preview.zoom <= PhotoMapPreviewState.zoomRange.lowerBound)
-      .help(L10n.text("축소"))
+      .viewerHelp(L10n.text("축소"))
       .accessibilityLabel(L10n.text("축소"))
       .accessibilityIdentifier("map.preview.zoomOut")
       Text(Double(preview.zoom).formatted(.percent.precision(.fractionLength(0))))
@@ -630,7 +630,7 @@ struct PhotoMapPreviewControls: View {
         Image(systemName: "plus").viewerFrame(width: 24, height: 28)
       }
       .disabled(preview.zoom >= PhotoMapPreviewState.zoomRange.upperBound)
-      .help(L10n.text("확대"))
+      .viewerHelp(L10n.text("확대"))
       .accessibilityLabel(L10n.text("확대"))
       .accessibilityIdentifier("map.preview.zoomIn")
     }

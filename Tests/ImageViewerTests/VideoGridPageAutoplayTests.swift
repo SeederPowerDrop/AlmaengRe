@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Testing
 
@@ -6,6 +7,26 @@ import Testing
 @Suite("다중보기 페이지 이동 후 영상·음성 모두 재생")
 @MainActor
 struct VideoGridPageAutoplayTests {
+  @Test("유휴 페이지 전환은 재생 UI를 다시 만들지 않고 새 영상 명령만 허용한다")
+  func idlePageChangesKeepControlsQuiet() {
+    let state = VideoGridPlaybackState()
+    let photo = asset("photo.png"), first = asset("one.mp4"), second = asset("two.mov")
+    var changes = 0
+    let token = state.objectWillChange.sink { changes += 1 }
+    defer { token.cancel() }
+    state.updateVisibleAssets([first, photo])
+    state.updateVisibleAssets([photo])
+    state.updateVisibleAssets([photo, second])
+    state.togglePlayback(first.id)
+    #expect(changes == 0)
+    state.toggleSelection(second.id)
+    state.togglePlayback(second.id)
+    #expect(changes > 0 && state.playingIDs == [second.id])
+    state.updateVisibleAssets([first])
+    #expect(state.playingIDs.isEmpty && state.selectedIDs.isEmpty)
+    #expect(state.command(for: first.id).mode == .hover)
+  }
+
   @Test("첫 클릭은 현재 화면만 재생하고 두 번째 클릭은 다음 페이지 재생을 켠다")
   func firstRequestIsLocalAndSecondFollowsNavigation() {
     let state = VideoGridPlaybackState()

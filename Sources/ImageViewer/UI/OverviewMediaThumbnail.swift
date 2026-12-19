@@ -35,7 +35,7 @@ struct OverviewMediaThumbnail<Poster: View>: View {
         }
         .buttonStyle(.plain)
         .onHover { preview.hover(asset, isInside: $0) }
-        .help(help)
+        .viewerHelp(help)
         .disabled(!preview.isEnabled)
         .accessibilityLabel(MediaPlaybackL10n.text(hasPlayer ? "overview.preview.stop" : "overview.preview.play"))
         .accessibilityIdentifier("overview.media.preview.\(asset.sessionID)")

@@ -390,6 +390,22 @@ struct ThumbnailDiskCacheTests {
     #expect(await cache.snapshot().hits == 3)
   }
 
+  @Test("정밀 크기 갱신 시 기존 작은 PNG만 재사용하며 다른 크기와 삭제된 항목은 제외한다")
+  func compactTierCheck() async throws {
+    let directory = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let cache = ThumbnailDiskCache(directory: directory)
+    let compact = key(8, pixelSize: 256, preview: true)
+    await cache.store(try image(), for: key(8, pixelSize: 512))
+    #expect(await !cache.containsPreview(for: compact))
+    await cache.store(try image(), for: compact)
+    let reopened = ThumbnailDiskCache(directory: directory)
+    #expect(await reopened.containsPreview(for: compact))
+    #expect(await !reopened.containsPreview(for: key(9, pixelSize: 256, preview: true)))
+    for file in pngFiles(in: directory) { try FileManager.default.removeItem(at: file) }
+    #expect(await !reopened.containsPreview(for: compact))
+  }
+
   @Test("같은 미리보기 재완료는 디스크에 다시 쓰지 않으며 외부 삭제 후에는 복구한다")
   func avoidsDuplicateWrites() async throws {
     let directory = try temporaryDirectory()

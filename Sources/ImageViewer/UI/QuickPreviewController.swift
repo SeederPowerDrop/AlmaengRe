@@ -175,6 +175,7 @@ struct QuickPreviewContent: View {
     }
     .background(ViewerTheme.canvas)
     .font(ViewerUIMetrics.font(.body))
+    .environment(\.viewerTipsEnabled, store.showsViewerTips)
     .environment(\.locale, LanguageStore.locale(languageIdentifier: L10n.languageIdentifier))
     .environment(\.layoutDirection, L10n.languageIdentifier == "ar" ? .rightToLeft : .leftToRight)
     .accessibilityIdentifier("quickPreview.content")

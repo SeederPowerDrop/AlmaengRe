@@ -159,7 +159,7 @@ struct BatchRenameView: View {
         Table(plan.entries) {
           TableColumn("현재 이름") { entry in
             Text(entry.sourceURL.lastPathComponent)
-              .lineLimit(1).truncationMode(.middle).help(entry.sourceURL.path)
+              .lineLimit(1).truncationMode(.middle).viewerHelp(entry.sourceURL.path)
           }
           TableColumn("변경할 이름") { entry in
             VStack(alignment: .leading, spacing: 2) {
@@ -170,7 +170,7 @@ struct BatchRenameView: View {
                 Text(issue).font(ViewerUIMetrics.font(.caption)).foregroundStyle(.red).lineLimit(2)
               }
             }
-            .help(entry.issue ?? entry.destinationURL.path)
+            .viewerHelp(entry.issue ?? entry.destinationURL.path)
           }
         }
         .opacity(previewRequest == currentRequest ? 1 : 0.45)

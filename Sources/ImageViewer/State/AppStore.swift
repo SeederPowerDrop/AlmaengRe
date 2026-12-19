@@ -194,6 +194,9 @@ final class AppStore: ObservableObject {
   @Published var showsFolderTree: Bool {
     didSet { preferences.set(showsFolderTree, forKey: Self.folderTreeDefaultsKey) }
   }
+  @Published var showsViewerTips: Bool {
+    didSet { preferences.set(showsViewerTips, forKey: Self.viewerTipsDefaultsKey) }
+  }
   @Published var restoresWorkspaceOnLaunch: Bool {
     didSet { preferences.set(restoresWorkspaceOnLaunch, forKey: Self.restoreOnLaunchDefaultsKey) }
   }
@@ -359,7 +362,14 @@ final class AppStore: ObservableObject {
     if layout != .off { isAntialiasingEnabled = true }
     comparisonLayout = layout
   }
-  @Published var inspectorPanel: InspectorPanel?
+  @Published var inspectorPanel: InspectorPanel? {
+    didSet {
+      if oldValue == nil, inspectorPanel != nil, currentMetadata == nil,
+        presentationMode == .viewer, visibleAssets.count > 1, currentAsset?.fileExtension == "dng" {
+        refreshMetadata()
+      }
+    }
+  }
   @Published var isFocusMode = false {
     didSet { if !isFocusMode { pauseSlideshow() } }
   }
@@ -479,6 +489,7 @@ final class AppStore: ObservableObject {
   private static let thumbnailPlacementDefaultsKey = "ImageViewer.ThumbnailPlacement.v1"
   private static let showsVideosDefaultsKey = "ImageViewer.ShowsVideos.v1"
   private static let folderTreeDefaultsKey = "ImageViewer.ShowsFolderTree.v1"
+  private static let viewerTipsDefaultsKey = "ImageViewer.ShowViewerTips.v1"
   private static let restoreOnLaunchDefaultsKey = "ImageViewer.RestoreWorkspaceOnLaunch.v1"
   private static let overviewNumbersDefaultsKey = "ImageViewer.ShowsOverviewNumbers.v1"
   private static let panModeDefaultsKey = "ImageViewer.PanInteractionMode.v1"
@@ -519,6 +530,7 @@ final class AppStore: ObservableObject {
     sessionPersistence = ViewerSessionPersistence(defaults: defaults)
     favoriteFolders = sessionPersistence.loadFavorites()
     showsFolderTree = defaults.bool(forKey: Self.folderTreeDefaultsKey)
+    showsViewerTips = defaults.object(forKey: Self.viewerTipsDefaultsKey) as? Bool ?? true
     restoresWorkspaceOnLaunch = defaults.bool(forKey: Self.restoreOnLaunchDefaultsKey)
     managesSlideshowDisplaySleep = monitorsSystemResources
     slideshowInterval = SlideshowSettings.normalized(
@@ -563,6 +575,10 @@ final class AppStore: ObservableObject {
       .flatMap(FilenameDisplaySize.init(rawValue:)) ?? .medium
     inspectorPanel = nil
     if monitorsSystemResources {
+      NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)
+        .compactMap { $0.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL }
+        .sink { volume in Task { await loadingGovernor.volumeUnmounted(volume) } }
+        .store(in: &sessionSubscriptions)
       resourceMonitor = ImageSystemResourceMonitor(isAppActive: NSApp?.isActive ?? true) {
         snapshot in
         queryReusePool.setReuseAllowed(snapshot.memoryPressure == .normal)
@@ -3355,10 +3371,9 @@ final class AppStore: ObservableObject {
     enrichmentDelay: Duration = .zero) {
     // A comparison pane can outlive its history entry. Redisplaying its pixels
     // must not resurrect a removed/evicted folder or replace the last opened one.
-    let collectionURL = (asset.archiveOrigin?.archiveURL ?? asset.url.deletingLastPathComponent())
-      .standardizedFileURL
-    guard recentPhotos.folders.contains(where: { $0.id == collectionURL.absoluteString }) else { return }
-    recentPhotos.record(asset, at: date, deferringFileAccess: true, enrichmentDelay: enrichmentDelay)
+    guard recentPhotos.collectionIndex(for: asset) != nil else { return }
+    recentPhotos.record(asset, at: date, deferringFileAccess: true, enrichmentDelay: enrichmentDelay,
+      coalescingPageSave: enrichmentDelay > .zero)
     pruneRecentPreviewTasks()
     guard let entry = recentPhotos.items.first(where: { $0.id == asset.sessionID }),
       entry.thumbnailData == nil else { return }
@@ -3481,6 +3496,7 @@ final class AppStore: ObservableObject {
   }
 
   func saveSessionNow(flushPhotoMarks: Bool = true) {
+    recentPhotos.flushPageSave()
     // Mark writes already commit on their serial queue. Routine viewport/session
     // saves must not block the main actor behind bookmark or SQLite work. Explicit
     // lifecycle saves still drain that queue before the app can close.
@@ -3732,7 +3748,11 @@ final class AppStore: ObservableObject {
       // closed. Keep the usual timing for motion formats and visible details.
       let browsingPhotos = presentationMode == .viewer && visibleAssets.count > 1
         && inspectorPanel == nil && ["jpg", "jpeg", "dng"].contains(url.pathExtension.lowercased())
-      do { try await Task.sleep(for: .milliseconds(browsingPhotos ? 450 : 200)) } catch { return }
+      // A hidden inspector used to compete with the first RAW at the same
+      // 450 ms deadline. Let the visible decoder publish its header first.
+      // An explicit inspector request keeps the interactive timing.
+      let delay = browsingPhotos ? (currentAsset?.fileExtension == "dng" ? 750 : 450) : 200
+      do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
       guard !Task.isCancelled else { return }
       let metadata = try? await pipeline.metadata(for: url)
       guard !Task.isCancelled, currentAsset?.url == url else { return }
@@ -3758,9 +3778,9 @@ final class AppStore: ObservableObject {
     let nearbyAssets = plan.indices.map { assets[$0] }
     guard !nearbyAssets.isEmpty else { return }
     let pixels = viewerPrefetchPixels
-    // Match the first visible request on dense pages. Starting a precise RAW
-    // thumbnail for a neighbour can occupy a decoder even after cancellation.
-    let browsing = ViewerFrameLoadingPolicy.forVisibleItemCount(visibleAssets.count) == .responsive
+    // Multi-image tiles all request a browsing preview first. Speculative
+    // work must not start sensor development ahead of a visible page.
+    let browsing = visibleAssets.count > 1
 
     prefetchTask = Task(priority: .background) { [thumbnailPipeline] in
       // 파이프라인의 모드·저장장치별 대기 중 취소되어 마지막 페이지의 이웃만 읽습니다.

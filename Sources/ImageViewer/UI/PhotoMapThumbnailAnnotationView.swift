@@ -107,6 +107,10 @@ enum PhotoMapThumbnailRepresentatives {
   private var photoCount = 1
   private var matchesSelection = true
   private var cardCount = 1
+  var tipsEnabled = true {
+    didSet { toolTip = tipsEnabled ? tipLabel : nil }
+  }
+  private var tipLabel: String?
   var onAccessibilityPress: (() -> Void)?
 
   override init(annotation: (any MKAnnotation)?, reuseIdentifier: String?) {
@@ -140,7 +144,8 @@ enum PhotoMapThumbnailRepresentatives {
     let label = photoCount == 1 ? assets.first?.filename ?? L10n.text("사진 위치")
       : L10n.format("GPS 사진 %lld장", Int64(photoCount))
     setAccessibilityLabel(label)
-    toolTip = label
+    tipLabel = label
+    toolTip = tipsEnabled ? label : nil
     needsDisplay = true
   }
 
@@ -164,6 +169,7 @@ enum PhotoMapThumbnailRepresentatives {
     super.prepareForReuse()
     loader?.invalidate()
     onAccessibilityPress = nil
+    tipLabel = nil
     toolTip = nil
   }
 

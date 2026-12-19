@@ -62,6 +62,7 @@ struct OverviewView: View {
               registry: nativeCellGeometry, contentSpace: contentSpace, gate: refinementGate,
               onBitmapStateApplied: onBitmapStateApplied)
               .equatable()
+              .viewerTip(.select)
             .padding(18)
             .frame(minHeight: geometry.size.height, alignment: .top)
             .contentShape(Rectangle())
@@ -586,21 +587,24 @@ private struct OverviewGridCard: View {
       .background {
         GeometryReader { cell in
           let frame = cell.frame(in: .named(contentSpace))
-          Color.clear
-            .preference(key: OverviewCellFramesKey.self, value: tracksMarquee ? [asset.id: frame] : [:])
-            .preference(key: OverviewRealizedCellFramesKey.self,
-              value: OverviewFocusRevealTrace.isEnabled
-                ? [scope.collectionRevision: OverviewRealizedCellFrames(frames: [asset.id: frame],
-                    capturedIndices: [asset.id: index])] : [:])
-            .background {
-              OverviewNativeCellGeometry(registry: registry, assetID: asset.id, scope: scope,
-                layoutFrame: frame)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-            .preference(key: OverviewFocusedCellFrameKey.self,
-              value: OverviewFocusRevealTrace.isEnabled && asset.id == store.currentAsset?.id
-                ? [scope.collectionRevision: frame] : [:])
+          OverviewNativeCellGeometry(registry: registry, assetID: asset.id, scope: scope,
+            layoutFrame: frame)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+          // Avoid three empty preference reductions per realized cell on
+          // ordinary scroll. Keep the native anchor stable across drag starts.
+          if tracksMarquee {
+            Color.clear.preference(key: OverviewCellFramesKey.self, value: [asset.id: frame])
+          }
+          if OverviewFocusRevealTrace.isEnabled {
+            Color.clear
+              .preference(key: OverviewRealizedCellFramesKey.self,
+                value: [scope.collectionRevision: OverviewRealizedCellFrames(frames: [asset.id: frame],
+                  capturedIndices: [asset.id: index])])
+              .preference(key: OverviewFocusedCellFrameKey.self,
+                value: asset.id == store.currentAsset?.id ? [scope.collectionRevision: frame] : [:])
+          }
         }
         .id(OverviewCellMeasurementIdentity(assetID: asset.id, collectionRevision: scope.collectionRevision))
       }
@@ -771,7 +775,7 @@ private struct OverviewControls: View {
     }
     .toggleStyle(.button)
     .labelStyle(.iconOnly)
-    .help("몽땅보기 번호 표시")
+    .viewerHelp(L10n.text("몽땅보기 번호 표시"))
   }
 }
 
@@ -963,6 +967,7 @@ final class OverviewRefinementGate: ObservableObject {
   private var quietTask: Task<Void, Never>?
   private var quietDeadline: ContinuousClock.Instant?
   private var isLiveScrolling = false
+  private var needsCollectionBoundsCheck = false
   private let quietInterval: Duration
   private let requiresVisibleMembership: Bool
   private let observesWindowVisibility: Bool
@@ -1000,7 +1005,28 @@ final class OverviewRefinementGate: ObservableObject {
     if !isDeferring { displayState.quietRevision &+= 1 }
   }
 
+  // After a filter shrinks the document, SwiftUI can leave the clip at the
+  // old scroll offset. An entirely clipped LazyVGrid then realizes no cells,
+  // so the normal focus reveal never receives a measurement. Check once after
+  // layout and again at the quiet edge if the old animation was still running.
+  private func constrainCollectionOffset() {
+    guard needsCollectionBoundsCheck, !isLiveScrolling,
+      let scroll = nativeScrollView, let document = scroll.documentView,
+      let anchor = nativeContentAnchor, anchor.isDescendant(of: document) else { return }
+    let clip = scroll.contentView
+    let bounds = clip.bounds
+    guard bounds.height > 0, document.frame.height > 0 else { return }
+    let constrained = clip.constrainBoundsRect(bounds)
+    guard abs(constrained.minY - bounds.minY) > 0.5 else { return }
+    clip.scroll(to: CGPoint(x: bounds.minX, y: constrained.minY))
+    scroll.reflectScrolledClipView(clip)
+  }
+
   func collectionChanged() {
+    if !needsCollectionBoundsCheck {
+      needsCollectionBoundsCheck = true
+      DispatchQueue.main.async { [weak self] in self?.constrainCollectionOffset() }
+    }
     motionGeneration &+= 1
     visibleAssets.removeAll(keepingCapacity: true)
     if !displayState.isDeferring { displayState.isDeferring = true }
@@ -1056,6 +1082,10 @@ final class OverviewRefinementGate: ObservableObject {
         guard !Task.isCancelled else { return }
         guard !self.isLiveScrolling else { self.quietTask = nil; return }
         guard let latestDeadline = self.quietDeadline, ContinuousClock.now >= latestDeadline else { continue }
+        self.constrainCollectionOffset()
+        self.needsCollectionBoundsCheck = false
+        // A correction can synchronously publish a new bounds notification.
+        if let next = self.quietDeadline, next > ContinuousClock.now { continue }
         self.quietDeadline = nil
         self.quietTask = nil
         // The quiet edge restarts precise work once, without first invalidating
@@ -1074,6 +1104,7 @@ final class OverviewRefinementGate: ObservableObject {
     quietTask = nil
     quietDeadline = nil
     isLiveScrolling = false
+    needsCollectionBoundsCheck = false
     previousOrigin = nil
     visibleAssets.removeAll(keepingCapacity: true)
     motionGeneration &+= 1

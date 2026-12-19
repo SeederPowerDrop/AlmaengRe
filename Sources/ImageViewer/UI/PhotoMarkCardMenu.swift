@@ -28,7 +28,7 @@ struct PhotoMarkCardMenu: View {
       .buttonStyle(.plain)
       .foregroundStyle(store.canMarkPhoto(asset) ? Color.accentColor : Color.secondary)
       .disabled(!store.canMarkPhoto(asset))
-      .help(summary.orderedNames.isEmpty ? PhotoMarkL10n.text("card.help")
+      .viewerHelp(summary.orderedNames.isEmpty ? PhotoMarkL10n.text("card.help")
         : summary.fullTitle + "\n" + PhotoMarkL10n.text("card.help"))
       .accessibilityLabel(PhotoMarkL10n.format("card.accessibilityFormat", asset.filename))
       .accessibilityValue(summary.orderedNames.isEmpty
@@ -49,7 +49,7 @@ struct PhotoMarkCardMenu: View {
                   }
                 }
                 .toggleStyle(.checkbox)
-                .help(displayName(for: slot))
+                .viewerHelp(displayName(for: slot))
               }
             }.viewerPadding(2)
           }.viewerFrame(maxHeight: 380)

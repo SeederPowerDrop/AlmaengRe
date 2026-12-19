@@ -61,11 +61,12 @@ struct SlideshowPlaybackControls: View {
         Label(L10n.text(store.isSlideshowPlaying ? "전자 앨범 일시정지" : "전자 앨범 재생"),
           systemImage: store.isSlideshowPlaying ? "pause.fill" : "play.fill")
       }
+      .viewerTip(.slideshow)
       .disabled(!store.isSlideshowPlaying && !store.canStartSlideshow)
       Button { showsOptions.toggle() } label: {
         Label(L10n.format("%d초 간격", Int(store.slideshowInterval)), systemImage: "timer")
       }
-      .help("전자 앨범 설정")
+      .viewerHelp(L10n.text("전자 앨범 설정"))
       .popover(isPresented: $showsOptions) {
         VStack(alignment: .leading, spacing: 16) {
           Text("전자 앨범 설정").font(ViewerUIMetrics.font(.headline))

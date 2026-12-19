@@ -1,4 +1,4 @@
-> 현재 정식 배포판은 알맹Re 1.6입니다. [최신 버전 다운로드](https://github.com/SeederPowerDrop/AlmaengRe/releases/tag/v1.6)
+> [최신 정식 버전 다운로드](https://github.com/SeederPowerDrop/AlmaengRe/releases/latest)
 
 # 알맹Re 1.5.5 업데이트
 

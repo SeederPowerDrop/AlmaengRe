@@ -6,6 +6,56 @@ private struct ViewerPrefetchRequest: Hashable {
   let previewPixels: Int
 }
 
+/// Only normal multi-image browsing may retain the last grid across a page turn.
+/// Keep the snapshot bounded by the number of visible slots.
+struct ViewerGridPage: Equatable, Sendable {
+  let store: ObjectIdentifier
+  let collection: UUID
+  let start: Int
+  let assets: [ImageAsset]
+
+  func canRetain(_ previous: Self) -> Bool {
+    store == previous.store && collection == previous.collection
+      && start != previous.start && assets.count == previous.assets.count
+  }
+}
+
+private struct ViewerGridInputs: Equatable, Sendable {
+  let page: ViewerGridPage
+  let layout: ViewerFrameLayoutConfiguration
+  let hdr, repeatsVideo: Bool
+  let interpolation: ImageInterpolationMode
+  let filename: FilenameDisplaySize
+  let message: String?
+  let panMode: PanInteractionMode
+  let displayScale: CGFloat
+  let language: String
+}
+
+/// A frame can finish while its grid is still on screen but selection has
+/// advanced. Keep only the file versions, never decoded pixels or leases.
+@MainActor
+final class HeldGridFrames {
+  private var versions: [Int: AppStore.PresentedAssetVersion] = [:]
+
+  func note(_ displayed: ImageAsset?, slot: Int) {
+    versions[slot] = displayed.map(AppStore.PresentedAssetVersion.init)
+  }
+
+  func finish(in store: AppStore, previous: ViewerGridPage?) {
+    defer { versions.removeAll(keepingCapacity: true) }
+    guard !versions.isEmpty, let previous, previous.store == ObjectIdentifier(store),
+      previous.collection == store.assetOrderRevision, previous.start == store.pageStartIndex else { return }
+    let visible = store.visibleAssets
+    for (slot, version) in versions where visible.indices.contains(slot)
+      && previous.assets.indices.contains(slot)
+      && AppStore.PresentedAssetVersion(previous.assets[slot]) == version
+      && AppStore.PresentedAssetVersion(visible[slot]) == version {
+      store.recordPresentedAsset(visible[slot], slot: slot, requestedAsset: visible[slot])
+    }
+  }
+}
+
 struct ViewerCanvas: View {
   @ObservedObject var store: AppStore
   @ObservedObject var shortcuts: ShortcutStore
@@ -18,6 +68,8 @@ struct ViewerCanvas: View {
   @GestureState private var isDragging = false
   @State private var lastDragTranslation: CGSize = .zero
   @State private var hasDragTranslation = false
+  @State private var heldFrames = HeldGridFrames()
+  @State private var boundPage: ViewerGridPage?
   @State private var controlsVisible = true
   @State private var controlsDismissed = false
 
@@ -29,7 +81,32 @@ struct ViewerCanvas: View {
     videoPlayback = store.videoGridPlayback
   }
 
+  private var browsingPage: ViewerGridPage? {
+    let assets = store.visibleAssets
+    guard assets.count > 1,
+      !store.isFocusMode, !frameLayout.isEditing,
+      !store.isPhotoMarking, !store.isSlideshowPlaying, !videoPlayback.followsPages,
+      videoPlayback.playingIDs.isEmpty, store.allowsVideoPlayback,
+      store.currentIndex == store.pageStartIndex, store.selectedURLs.count == 1,
+      let current = store.currentAsset, store.selectedURLs.contains(current.url),
+      store.baseScaleMode == .fit, store.zoom == 1, liveMagnification == 1,
+      !isDragging, panState.offset == .zero, store.comparisonLayout == .off,
+      assets.allSatisfy({ store.adjustments(for: $0).isIdentity })
+    else { return nil }
+    return ViewerGridPage(store: ObjectIdentifier(store), collection: store.assetOrderRevision,
+      start: store.pageStartIndex, assets: assets)
+  }
+
   var body: some View {
+    let target = browsingPage
+    let retained = boundPage.flatMap { target?.canRetain($0) == true ? $0 : nil }
+    let inputs = (retained ?? target).map {
+      ViewerGridInputs(page: $0, layout: frameLayout.configuration(for: $0.assets.count),
+        hdr: store.prefersHDR, repeatsVideo: store.repeatsVideoPlayback,
+        interpolation: store.imageInterpolationMode,
+        filename: store.filenameDisplaySize, message: store.statusMessage, panMode: store.panInteractionMode,
+        displayScale: displayScale, language: L10n.languageIdentifier)
+    }
     VStack(spacing: 0) {
       if store.selectionViewingContext != nil {
         SelectionViewingBanner(store: store)
@@ -40,12 +117,34 @@ struct ViewerCanvas: View {
       if store.isFocusMode {
         FocusModeExitBar { store.exitFocusMode() }
       }
-      imageArea
+      ViewerControlSurface(inputs: inputs) {
+        imageArea(visible: inputs?.page.assets ?? store.visibleAssets)
+      }
+        .equatable()
         .environment(\.colorScheme, .dark)
+        .allowsHitTesting(retained == nil)
+        .accessibilityHidden(retained != nil)
+        .task(id: target) {
+          // Publish the position and sidebar selection first. Cancel superseded
+          // turns before constructing tiles or requesting their video posters.
+          if retained != nil {
+            // Leave the current SwiftUI update before binding new tiles. A
+            // refresh-rate sleep here also delays RAM hits by a whole frame.
+            await withCheckedContinuation { continuation in
+              DispatchQueue.main.async { continuation.resume() }
+            }
+          }
+          guard !Task.isCancelled else { return }
+          // If the turn was reversed, the old loader stays mounted and will
+          // not announce an already delivered frame again.
+          heldFrames.finish(in: store, previous: boundPage)
+          if boundPage != target { boundPage = target }
+        }
       if !store.isFocusMode {
         Divider()
-        if showsVideoControls {
-          videoControls
+        if retained?.assets.contains(where: \.isPlaybackMedia) ?? showsVideoControls {
+          videoControls(for: retained?.assets ?? store.visibleAssets)
+            .disabled(retained != nil)
           Divider()
         }
         BottomControlBar(store: store, shortcuts: shortcuts)
@@ -86,13 +185,13 @@ struct ViewerCanvas: View {
     store.visibleAssets.contains(where: \.isPlaybackMedia) || videoPlayback.followsPages
   }
 
-  @ViewBuilder private var videoControls: some View {
+  @ViewBuilder private func videoControls(for assets: [ImageAsset]) -> some View {
     if store.imagesPerPage == 1, let asset = store.currentAsset, asset.isPlaybackMedia {
       SingleMediaPlaybackControls(state: videoPlayback, asset: asset,
         autoplay: $store.automaticallyPlaysSingleMedia, repeatsVideo: $store.repeatsVideoPlayback,
         isEnabled: store.allowsVideoPlayback && !store.isSlideshowPlaying)
     } else {
-      VideoGridPlaybackControls(state: store.videoGridPlayback, visibleAssets: store.visibleAssets,
+      VideoGridPlaybackControls(state: store.videoGridPlayback, visibleAssets: assets,
         repeatsVideo: $store.repeatsVideoPlayback, allowsRepeat: !store.isSlideshowPlaying)
         .disabled(!store.allowsVideoPlayback)
     }
@@ -103,6 +202,14 @@ struct ViewerCanvas: View {
       singleAutoplay: store.imagesPerPage == 1 && !store.isSlideshowPlaying
         ? store.automaticallyPlaysSingleMedia : nil)
     if !store.allowsVideoPlayback { videoPlayback.cancelPendingSingleAutoplay() }
+  }
+
+  private func recordFrame(_ displayed: ImageAsset?, slot: Int, requested: ImageAsset) {
+    if let boundPage, boundPage.start != store.pageStartIndex,
+      boundPage.assets.indices.contains(slot), boundPage.assets[slot] == requested {
+      heldFrames.note(displayed, slot: slot)
+    }
+    store.recordPresentedAsset(displayed, slot: slot, requestedAsset: requested)
   }
 
   private func focusImageCanvas() {
@@ -122,9 +229,8 @@ struct ViewerCanvas: View {
     store.selectForBatch(index: index, modifiers: modifiers)
   }
 
-  private var imageArea: some View {
+  private func imageArea(visible: [ImageAsset]) -> some View {
     GeometryReader { geometry in
-      let visible = store.visibleAssets
       let configuration = frameLayout.configuration(for: visible.count)
       let frames = configuration.geometry(in: geometry.size)
       let columnCount = configuration.rows.map { $0.slots.count }.max() ?? 1
@@ -154,7 +260,7 @@ struct ViewerCanvas: View {
                 },
                 onReady: { store.slideshowAssetPresented($0) },
                 onDisplayedAssetChange: {
-                  store.recordPresentedAsset($0, slot: slot, requestedAsset: asset)
+                  recordFrame($0, slot: slot, requested: asset)
                 },
                 photoMarkStore: store,
                 onToggleSelection: { selectAsset(asset, modifiers: .command) },
@@ -189,7 +295,7 @@ struct ViewerCanvas: View {
               ),
               onPresentationReady: { store.slideshowAssetPresented($0) },
               onDisplayedAssetChange: { displayedAsset in
-                store.recordPresentedAsset(displayedAsset, slot: slot, requestedAsset: asset)
+                recordFrame(displayedAsset, slot: slot, requested: asset)
                 if let displayedAsset { store.recordRecentlyViewed(displayedAsset) }
               },
               onPanGeometryChange: { store.updateViewerPanGeometry($1, for: $0) },
@@ -225,7 +331,7 @@ struct ViewerCanvas: View {
           if store.isFocusMode && controlsVisible && !controlsDismissed {
             VStack(spacing: 8) {
               if showsVideoControls {
-                videoControls
+                videoControls(for: visible)
                   .clipShape(RoundedRectangle(cornerRadius: 12))
                   .overlay { RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.12)) }
               }
@@ -344,7 +450,7 @@ struct FocusModeExitBar: View {
       .buttonStyle(.bordered)
       .controlSize(.small)
       .fixedSize(horizontal: true, vertical: false)
-      .help("집중 보기 종료 (Esc)")
+      .viewerHelp(L10n.text("집중 보기 종료 (Esc)"))
       .accessibilityLabel("집중 보기 종료 (Esc)")
       .accessibilityIdentifier("viewer.exitFocus")
       Spacer(minLength: 0)

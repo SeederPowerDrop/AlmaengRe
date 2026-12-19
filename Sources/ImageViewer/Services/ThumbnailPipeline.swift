@@ -531,7 +531,7 @@ actor ThumbnailPipeline {
   /// Sharing the thumbnail cache preserves the same strict app-wide byte budget.
   func browsingThumbnail(for asset: ImageAsset, maxPixelSize: Int = 512,
     preciseRAWFallbackPixelSize: Int? = nil, priority: ImageWorkPriority = .interactivePreview,
-    prefersEmbeddedViewerPreview: Bool = false
+    prefersEmbeddedViewerPreview: Bool = false, isDenseViewerPreview: Bool = false
   ) async throws -> CGImage {
     try Task.checkCancellation()
     if asset.isAudio {
@@ -548,6 +548,14 @@ actor ThumbnailPipeline {
     // Both video surfaces decode the same bounded first frame. Join the exact
     // request so overlapping callers share one decoder and one resident bitmap.
     if asset.isVideo {
+      // A disk hit should not pay a source decoder delay for each movie.
+      // Smaller posters are browsing-only. The tile still requests its exact size.
+      if priority == .interactivePreview, diskCache != nil,
+        let restored = await cachedPreviewImage(for: asset, maxPixelSize: pixelSize,
+          prefersCompact: false) {
+        try Task.checkCancellation()
+        return restored
+      }
       return try await thumbnail(for: asset, maxPixelSize: pixelSize, priority: priority)
     }
     let fallbackPixelSize = preciseRAWFallbackPixelSize.flatMap { requested -> Int? in
@@ -562,7 +570,8 @@ actor ThumbnailPipeline {
     let generated = try await governor.pacedValue(
       for: ImageResourceWorkKey(namespace: browsingNamespace,
         key: WorkKey(thumbnail: key, generation: generation)),
-      url: url, priority: priority, triesEmbeddedPreview: viewerPreview
+      url: url, priority: priority, triesEmbeddedPreview: viewerPreview,
+      isDenseViewerPreview: isDenseViewerPreview
     ) { _, fallbackDelay in
       if let cached = await self.cachedThumbnail(for: key, generation: generation) { return cached }
       if let cached = await self.restoreFromDisk(for: key, generation: generation,
@@ -648,16 +657,21 @@ actor ThumbnailPipeline {
     let generated = try await governor.value(
       for: ImageResourceWorkKey(namespace: namespace,
         key: WorkKey(thumbnail: key, generation: generation)),
-      url: url, priority: priority
+      url: url, priority: priority,
+      workload: asset.isVideo && priority == .interactivePreview ? .viewerPoster : .source
     ) { _ in
       if let cached = await self.cachedThumbnail(for: key, generation: generation) { return cached }
       if let cached = await self.restoreFromDisk(for: key, generation: generation,
         retainsInMemory: retainsInMemory, isSpeculative: priority <= .prefetch) { return cached }
       if asset.isVideo {
-        let frame = try await VideoMediaReader.posterFrame(for: url, maxPixelSize: pixelSize)
-        return try await self.remember(frame.image, for: key, generation: generation,
+        let poster = try await VideoMediaReader.posterThumbnail(for: url, maxPixelSize: pixelSize)
+        // A navigation poster can occupy the only worker while encoding
+        // a large PNG. Keep its exact pixels in RAM, but persist only a
+        // browsing copy. An exact disk request never reads the preview tier.
+        let compactOnly = priority == .interactivePreview && pixelSize > 512
+        return try await self.remember(poster, for: key, generation: generation,
           retainsInMemory: retainsInMemory, isSpeculative: priority <= .prefetch,
-          storesCompactPreview: false)
+          storesCompactPreview: compactOnly, compactOnly: compactOnly)
       }
       if let image = try ThumbnailBitmapDecoder.directThumbnail(
         sourceURL: url, maxPixelSize: pixelSize)
@@ -702,7 +716,7 @@ actor ThumbnailPipeline {
 
   private func remember(_ image: CGImage, for key: ThumbnailCacheKey, generation: UInt64,
     retainsInMemory: Bool = true, isSpeculative: Bool = false, storesCompactPreview: Bool = true,
-    persistsToDisk: Bool = true)
+    persistsToDisk: Bool = true, compactOnly: Bool = false)
     async throws -> GeneratedThumbnail
   {
     try Task.checkCancellation()
@@ -712,7 +726,7 @@ actor ThumbnailPipeline {
       let diskGeneration = await diskCache?.generationToken()
       guard cacheGeneration == generation else { return GeneratedThumbnail(image: image) }
       // Await one serial disk writer inside the governed job. No unbounded write queue.
-      await diskCache?.store(image, for: key, generation: diskGeneration)
+      if !compactOnly { await diskCache?.store(image, for: key, generation: diskGeneration) }
       // A browsing lookup can also use an exact entry. Don't rasterize,
       // encode and write a second identical PNG for a 256 px sidebar image.
       // Keep the compact fallback if the exact tier is disabled or full.
@@ -722,12 +736,17 @@ actor ThumbnailPipeline {
         needsCompactCopy = !(await diskCache.contains(for: key))
       }
       try Task.checkCancellation()
-      if needsCompactCopy, let diskCache, cacheGeneration == generation,
-        let compact = ThumbnailBitmapDecoder.rasterized(image, maxPixelSize: 256)?.image {
+      if needsCompactCopy, let diskCache, cacheGeneration == generation {
         let compactKey = ThumbnailCacheKey(asset: ImageAsset(url: key.fileURL,
           byteCount: key.byteCount, modificationDate: key.modificationDate),
           pixelSize: 256, isBrowsingPreview: true)
-        await diskCache.store(compact, for: compactKey, generation: diskGeneration)
+        // An existing compact tier survives a later exact-size upgrade.
+        // Skip the resampling as well as the PNG write for that file version.
+        if !(await diskCache.containsPreview(for: compactKey)), cacheGeneration == generation,
+          !Task.isCancelled,
+          let compact = ThumbnailBitmapDecoder.rasterized(image, maxPixelSize: 256)?.image {
+          await diskCache.store(compact, for: compactKey, generation: diskGeneration)
+        }
       }
     }
     try Task.checkCancellation()

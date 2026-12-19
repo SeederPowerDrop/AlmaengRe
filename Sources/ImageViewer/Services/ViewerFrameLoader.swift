@@ -19,6 +19,7 @@ struct ViewerFrameRequest: Hashable, Sendable {
   let prefersHDR: Bool
   var loadingPolicy: ViewerFrameLoadingPolicy = .quality
   var awaitsPreviewGeometry = false
+  var isMultiImagePage = false
 
   func hasSameContent(as other: Self) -> Bool {
     asset.url == other.asset.url && asset.byteCount == other.asset.byteCount
@@ -31,6 +32,7 @@ struct ViewerFrameRequest: Hashable, Sendable {
     lhs.hasSameContent(as: rhs) && lhs.maxPixelSize == rhs.maxPixelSize
       && lhs.loadingPolicy == rhs.loadingPolicy
       && lhs.awaitsPreviewGeometry == rhs.awaitsPreviewGeometry
+      && lhs.isMultiImagePage == rhs.isMultiImagePage
   }
 
   func hash(into hasher: inout Hasher) {
@@ -43,6 +45,7 @@ struct ViewerFrameRequest: Hashable, Sendable {
     hasher.combine(maxPixelSize)
     hasher.combine(loadingPolicy)
     hasher.combine(awaitsPreviewGeometry)
+    hasher.combine(isMultiImagePage)
   }
 }
 
@@ -77,6 +80,21 @@ final class ViewerFrameLoader: ObservableObject {
 
   @Published private(set) var presentation: Presentation?
   @Published private(set) var errorMessage: String?
+  // Keep the last fitted aspect ratio per tile, never its bitmap. On a
+  // reverse turn this avoids probing a larger viewport-sized cache bucket
+  // and evicting the real fitted frame while waiting for a preview.
+  private var priorFit: (request: ViewerFrameRequest, size: CGSize)?
+
+  func priorFittedSize(for asset: ImageAsset, prefersHDR: Bool) -> CGSize? {
+    guard let priorFit, asset.byteCount != nil, asset.modificationDate != nil,
+      priorFit.request.asset.url == asset.url,
+      priorFit.request.asset.byteCount == asset.byteCount,
+      priorFit.request.asset.modificationDate == asset.modificationDate,
+      priorFit.request.asset.archiveOrigin == asset.archiveOrigin,
+      priorFit.request.prefersHDR == prefersHDR else { return nil }
+    return priorFit.size
+  }
+
   private var target: Work?
   private var revision: UInt64 = 0
   private var lifetime: UInt64 = 0
@@ -93,6 +111,8 @@ final class ViewerFrameLoader: ObservableObject {
   private let now: () -> TimeInterval
   private let adaptsRAWNavigation: Bool
   private var contentStartedAt: TimeInterval?
+  private let adaptsDenseNavigation: Bool
+  private var denseQuietDelay: Duration = .zero
   private var rawContentQuietDelay: Duration = .zero
 
   init(
@@ -115,6 +135,7 @@ final class ViewerFrameLoader: ObservableObject {
     self.waitForSettling = waitForSettling
     self.failureReason = failureReason
     self.now = now
+    self.adaptsDenseNavigation = settleDelay == nil && multiImageSettleDelay == nil
     self.adaptsRAWNavigation = settleDelay == nil && rawNavigationSettleDelay == nil
   }
 
@@ -142,17 +163,39 @@ final class ViewerFrameLoader: ObservableObject {
     let previousWasSettled = presentation?.revision == target?.revision
       && presentation?.refinedPixelSize != nil
     if target?.request.hasSameContent(as: request) != true {
-      contentStartedAt = isRAW || request.loadingPolicy == .responsive ? now() : nil
+      let started = isRAW || request.loadingPolicy == .responsive ? now() : nil
+      // Only shorten a deliberate turn from a finished, stationary page.
+      // Keep the full guard on entry, edits, key repeat and partial results.
+      let deliberateTurn = adaptsDenseNavigation && previousWasSettled
+        && target?.request.loadingPolicy == .responsive && request.loadingPolicy == .responsive
+        && target?.request.asset.id != request.asset.id && request.adjustments.isIdentity
+        && (started ?? 0) - (contentStartedAt ?? .infinity) >= 0.75
+      // Once the fitted size is known, a settled page turn can start the
+      // serial RAW work with the normal still-image delay. Never accelerate
+      // an unfitted RAW, repeated keys or an in-progress edit.
+      denseQuietDelay = deliberateTurn ? (isRAW ? settleDelay : .milliseconds(210)) : multiImageSettleDelay
+      // A second turn while a small multi-photo page is still developing
+      // can otherwise strand the serial decoder on an obsolete RAW. Keep
+      // single images, edits and deliberate turns on the quality timing.
+      let repeatedMultiRAW = adaptsRAWNavigation && isNavigatingRAW && !previousWasSettled
+        && request.isMultiImagePage && request.loadingPolicy == .quality
+        && target?.request.isMultiImagePage == true && target?.request.loadingPolicy == .quality
+        && request.adjustments.isIdentity && target?.request.adjustments.isIdentity == true
+        && (started ?? 0) - (contentStartedAt ?? -.infinity) < 0.5
+      contentStartedAt = started
       // Reading a settled photo and then moving once needs only the normal quiet
       // window. Repeated navigation while detail is pending retains the longer
       // RAW guard, protecting noninterruptible sensor development from key repeat.
       rawContentQuietDelay = isEditing ? editingSettleDelay
+        : repeatedMultiRAW ? multiImageSettleDelay
         : isNavigatingRAW && !(adaptsRAWNavigation && previousWasSettled)
           ? rawNavigationSettleDelay : settleDelay
     }
-    var refinementDelay = request.loadingPolicy == .responsive ? multiImageSettleDelay
+    if target?.request.loadingPolicy != request.loadingPolicy { denseQuietDelay = multiImageSettleDelay }
+    let denseDelay = isRAW && request.awaitsPreviewGeometry ? multiImageSettleDelay : denseQuietDelay
+    var refinementDelay = request.loadingPolicy == .responsive ? denseDelay
       : isEditing ? editingSettleDelay
-      : request.awaitsPreviewGeometry ? rawNavigationSettleDelay
+      : request.awaitsPreviewGeometry ? max(rawNavigationSettleDelay, rawContentQuietDelay)
       : isNavigatingRAW ? rawContentQuietDelay : settleDelay
     if isRAW || request.loadingPolicy == .responsive, request.adjustments.isIdentity,
       let previous = target?.request, previous.hasSameContent(as: request),
@@ -164,14 +207,14 @@ final class ViewerFrameLoader: ObservableObject {
       // quiet window after that source work. Slow/failed previews still have the
       // original bounded fallback above. A dense page keeps its full quiet
       // window counted from navigation, not from each tile's preview arrival.
-      let quiet = request.loadingPolicy == .responsive ? multiImageSettleDelay : rawContentQuietDelay
+      let quiet = request.loadingPolicy == .responsive ? denseQuietDelay : rawContentQuietDelay
       refinementDelay = max(.zero, quiet - .seconds(max(0, now() - started)))
     }
     revision &+= 1
     let work = Work(request: request, revision: revision, preview: preview,
       render: render, onReady: onReady)
     target = work
-    errorMessage = nil
+    if errorMessage != nil { errorMessage = nil }
     renderTask?.cancel()
     isCheckingCachedRender = false
     cachedPreviewTask?.cancel()
@@ -308,6 +351,7 @@ final class ViewerFrameLoader: ObservableObject {
     renderTask = nil
     isCheckingCachedRender = false
     target = nil
+    priorFit = nil
     contentStartedAt = nil
     rawContentQuietDelay = .zero
     presentation = nil
@@ -359,10 +403,16 @@ final class ViewerFrameLoader: ObservableObject {
   }
 
   private func present(_ frame: RenderedFrame, for work: Work, refinedPixelSize: Int?) {
+    if let old = presentation, old.request.asset.url != work.request.asset.url,
+      old.request.isMultiImagePage || old.request.loadingPolicy == .responsive,
+      old.request.adjustments.isIdentity,
+      old.refinedPixelSize != nil, old.frame.frameCount == 1 {
+      priorFit = (old.request, CGSize(width: old.frame.image.width, height: old.frame.image.height))
+    }
     presentation = Presentation(request: work.request, frame: frame, revision: work.revision,
       refinedPixelSize: refinedPixelSize)
     if target?.revision == work.revision {
-      errorMessage = nil
+      if errorMessage != nil { errorMessage = nil }
       work.onReady(work.request.asset)
     }
     Self.diagnosticPresentationObserver?(work.request, frame, refinedPixelSize != nil)

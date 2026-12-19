@@ -54,7 +54,11 @@ private final class ImageSourceBox: NSObject {
 struct VisibleDNGReadPlan: Sendable {
   var adviseCurrent = false
   var sequential = false
-  var next: ImageFileVersion?
+  struct Hint: Sendable {
+    let file: ImageFileVersion
+    let byteLimit: Int
+  }
+  var takeHints: (@Sendable (Int) async -> [Hint])?
 }
 
 enum VisibleDNGReadAhead {
@@ -64,8 +68,13 @@ enum VisibleDNGReadAhead {
     return true
   }
 
+  static func eligibleJPEG(_ file: ImageFileVersion) -> Bool {
+    file.url.isFileURL && ["jpg", "jpeg"].contains(file.url.pathExtension.lowercased())
+      && file.modificationDate != nil && (1...(48 << 20)).contains(file.byteCount ?? 0)
+  }
+
   static func canReadSequentially(_ file: ImageFileVersion) -> Bool {
-    eligible(file) && (file.byteCount ?? 0) >= 32 << 20 && file.modificationDate != nil
+    eligible(file) && (file.byteCount ?? 0) >= 20 << 20 && file.modificationDate != nil
   }
 
   /// Large RAW files can cause interleaved faults on slow USB bridges when
@@ -83,6 +92,9 @@ enum VisibleDNGReadAhead {
     var initial = stat()
     guard fstat(fd, &initial) == 0, initial.st_mode & S_IFMT == S_IFREG,
       initial.st_size == count else { return nil }
+    // Admission and actual I/O are separated by actor hops. Fall back to
+    // the URL decoder even if warning began just after normal admission.
+    guard ImageMemoryPressureMonitor.currentPressure == .normal else { return nil }
     var data = Data(count: count)
     try data.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
       var offset = 0
@@ -103,10 +115,20 @@ enum VisibleDNGReadAhead {
     return data
   }
 
+  /// Use the admitted read itself, never a calibration pass. Limit advice to
+  /// roughly one RAW render interval. A RAM-speed read needs no extra I/O.
+  static func nextHintBytes(readBytes: Int, elapsed: TimeInterval) -> Int {
+    guard elapsed.isFinite, elapsed > 0, readBytes > 0 else { return 0 }
+    let throughput = Double(readBytes) / elapsed
+    guard throughput < 256 * 1_048_576 else { return 0 }
+    return min(48 << 20, Int(throughput * 0.35))
+  }
+
   /// A kernel cache hint only. No user-space file buffer, persistent copy,
   /// extra decoder or fallback read. Do not follow links or open special files.
-  static func advise(_ file: ImageFileVersion) {
-    guard !Task.isCancelled, eligible(file), let bytes = file.byteCount else { return }
+  static func advise(_ file: ImageFileVersion, byteLimit: Int = 48 << 20,
+    paceCurrentRead: Bool = false) {
+    guard !Task.isCancelled, eligible(file) || eligibleJPEG(file), let bytes = file.byteCount else { return }
     let fd = file.url.withUnsafeFileSystemRepresentation { path -> Int32 in
       guard let path else { return -1 }
       return Darwin.open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW)
@@ -116,8 +138,37 @@ enum VisibleDNGReadAhead {
     var info = stat()
     guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
       info.st_size == bytes, !Task.isCancelled else { return }
-    var range = radvisory(ra_offset: 0, ra_count: Int32(bytes))
-    _ = fcntl(fd, F_RDADVISE, &range)
+    // F_RDADVISE can block for the entire requested span on a USB volume.
+    // Limit one uninterruptible call, even if the current page was abandoned.
+    adviseRanges(byteCount: min(bytes, byteLimit)) { offset, length in
+      guard ImageMemoryPressureMonitor.currentPressure != .critical else { return false }
+      var range = radvisory(ra_offset: off_t(offset), ra_count: Int32(length))
+      guard fcntl(fd, F_RDADVISE, &range) == 0 else { return false }
+      guard paceCurrentRead else { return true }
+      // On removable media the hint can return immediately while the
+      // transfer is still queued. Touch only the last byte of this range
+      // before submitting another. This gives navigation a cancellation
+      // point without retaining a second, file-sized input under pressure.
+      guard !Task.isCancelled else { return false }
+      var byte: UInt8 = 0
+      return pread(fd, &byte, 1, off_t(offset + length - 1)) == 1
+    }
+  }
+
+  static func advisePending(_ hints: [VisibleDNGReadPlan.Hint]) async {
+    for hint in hints {
+      guard !Task.isCancelled else { return }
+      advise(hint.file, byteLimit: hint.byteLimit)
+    }
+  }
+
+  static func adviseRanges(byteCount: Int, issue: (Int, Int) -> Bool) {
+    var offset = 0
+    while offset < byteCount && !Task.isCancelled {
+      let length = min(4 << 20, byteCount - offset)
+      guard issue(offset, length) else { return }
+      offset += length
+    }
   }
 }
 
@@ -158,6 +209,24 @@ actor ImagePipeline {
   private let metadataNamespace = UUID()
   private let cacheClientID = UUID()
   private var cache = ImageCostCache<FrameCacheKey, RenderedFrame>(costLimit: 0)
+  // Under pressure the visible tiles already own their bitmaps. Keep only
+  // weak references here, so the existing LRU can hold the page we left.
+  private struct DisplayedStill {
+    weak var image: CGImage?
+    let sourcePixelSize: CGSize?
+    let duration: TimeInterval?
+
+    var frame: RenderedFrame? {
+      guard let image else { return nil }
+      return RenderedFrame(image: image, frameIndex: 0, frameCount: 1,
+        duration: duration, sourcePixelSize: sourcePixelSize)
+    }
+  }
+  private var displayedStills: [FrameCacheKey: DisplayedStill] = [:]
+  private var exchangesDisplayedStills: Bool {
+    favorsFinalViewerFrames && cache.costLimit > 0 && cache.costLimit <= 32 * ImageLoadingPolicy.mebibyte
+  }
+
   // Small metadata values only; no source handles or decoded image buffers.
   // Minimum accounting cost also bounds the entry count to 64.
   private var metadataCache = ImageCostCache<ImageFileVersion, ImageMetadata>(costLimit: 1_048_576)
@@ -166,6 +235,8 @@ actor ImagePipeline {
   private var generation: UInt64 = 0
   private var resourceRevision: UInt64 = 0
   private var registeredCacheClient = false
+  private var viewerPageSize = 1
+  private var rawReuseRemaining = 0
   private var favorsFinalViewerFrames = false
   private var favorsUneditedRAWFrames = false
 
@@ -191,18 +262,16 @@ actor ImagePipeline {
     try Task.checkCancellation()
     let file = ImageFileVersion(url: url)
     guard file.byteCount != 0 else { throw ImagePipelineError.emptyFile(url) }
-    if file.byteCount != nil, file.modificationDate != nil,
-      let cached = metadataCache.value(for: file) {
-      metadataCacheHits &+= 1
-      return cached
-    }
+    if let cached = cachedMetadata(for: file) { return cached }
     let inputGeneration = generation
     let decoder = metadataDecoder
-    metadataReads &+= 1
     let result: ImageMetadata = try await governor.value(
       for: ImageResourceWorkKey(namespace: metadataNamespace, key: file),
       url: url
     ) { _ in
+      // A visible render can have supplied the header while this request
+      // waited for the shared decoder. Recheck before opening the source.
+      if let cached = await self.metadataAtAdmission(for: file) { return cached }
       if MediaFormatRegistry.isAudio(url) { return AudioMediaPreview.metadata(for: url) }
       if MediaFormatRegistry.isVideo(url) {
         return try await VideoMediaReader.metadata(for: url)
@@ -210,14 +279,31 @@ actor ImagePipeline {
       return try await decoder.metadata(for: url)
     }
     try Task.checkCancellation()
-    if inputGeneration == generation, file.byteCount != nil, file.modificationDate != nil {
+    rememberMetadata(result, for: file, generation: inputGeneration)
+    return result
+  }
+
+  private func metadataAtAdmission(for file: ImageFileVersion) -> ImageMetadata? {
+    if let cached = cachedMetadata(for: file) { return cached }
+    metadataReads &+= 1
+    return nil
+  }
+
+  private func cachedMetadata(for file: ImageFileVersion) -> ImageMetadata? {
+    guard file.byteCount != nil, file.modificationDate != nil,
+      let metadata = metadataCache.value(for: file) else { return nil }
+    metadataCacheHits &+= 1
+    return metadata
+  }
+
+  private func rememberMetadata(_ result: ImageMetadata, for file: ImageFileVersion, generation revision: UInt64) {
+    if revision == generation, file.byteCount != nil, file.modificationDate != nil {
       let strings = [result.colorModel, result.profileName, result.typeIdentifier, result.cameraMake,
         result.cameraModel, result.lensModel, result.imageDescription, result.copyright,
         result.software, result.artist, result.capturedAt]
       let cost = 16_384 + strings.compactMap { $0 }.reduce(0) { $0 + $1.utf8.count * 2 }
       metadataCache.insert(result, for: file, cost: cost)
     }
-    return result
   }
 
   func metadataCacheSnapshot() -> (entries: Int, bytes: Int, limit: Int, hits: UInt64, reads: UInt64) {
@@ -230,7 +316,8 @@ actor ImagePipeline {
     maxPixelSize: Int?,
     adjustments: ImageAdjustments,
     prefersHDR: Bool,
-    priority: ImageWorkPriority = .visible, isDenseViewerDetail: Bool = false
+    priority: ImageWorkPriority = .visible, isDenseViewerDetail: Bool = false,
+    isMultiImagePage: Bool = false
   ) async throws -> RenderedFrame {
     try Task.checkCancellation()
     if MediaFormatRegistry.isPlaybackMedia(url), maxPixelSize == nil || !adjustments.isIdentity {
@@ -246,17 +333,24 @@ actor ImagePipeline {
       maxPixelSize: maxPixelSize, adjustments: adjustments, prefersHDR: prefersHDR, priority: priority)
     // Use fresh file information, so restoring an empty file needs no cache reset.
     guard key.file.byteCount != 0 else { throw ImagePipelineError.emptyFile(url) }
-    if let frame = cache.value(for: key) { return frame }
+    if let frame = cachedFrame(for: key) { return frame }
     let inputGeneration = decodedInputs.generationToken()
 
     let workers = workers
     let largeImageDecoder = largeImageDecoder
     let workKey = ImageResourceWorkKey(namespace: renderNamespace, key: key)
-    let visibleDNG = isDenseViewerDetail && priority == .visible && key.frameIndex == 0
+    // The same settled-page scheduling applies to small grids. This affects
+    // admission only, not their quality policy or the single-photo decoder.
+    let pageDetail = isMultiImagePage || isDenseViewerDetail
+    let visibleSource = pageDetail && priority == .visible && key.frameIndex == 0
       && key.pixelSize != nil && key.prefersHDR && adjustments.isIdentity
-      && VisibleDNGReadAhead.eligible(key.file) ? key.file : nil
+      && (VisibleDNGReadAhead.eligible(key.file) || VisibleDNGReadAhead.eligibleJPEG(key.file))
+      ? key.file : nil
     let frame = try await governor.value(
-      for: workKey, url: url, priority: priority, visibleDNG: visibleDNG
+      for: workKey, url: url,
+      priority: pageDetail && priority == .visible && key.frameIndex == 0
+        && key.pixelSize != nil && adjustments.isIdentity ? .viewerDetail : priority,
+      visibleSource: visibleSource
     ) { [governor] slot in
       // Storage admission can suspend a caller after its first cache miss. A
       // second caller may finish before this job reaches the scheduler at all.
@@ -267,16 +361,23 @@ actor ImagePipeline {
         return try await self.remember(frame, for: key)
       }
       let decoder = key.needsSerialDecoder ? largeImageDecoder : workers[slot]
-      let plan = visibleDNG != nil ? await governor.visibleDNGPlan(for: workKey) : VisibleDNGReadPlan()
-      let frame = try await decoder.renderFrame(
+      let plan = visibleSource != nil ? await governor.visibleDNGPlan(for: workKey) : VisibleDNGReadPlan()
+      let (frame, metadata) = try await decoder.renderFrame(
         file: key.file, inputGeneration: inputGeneration,
         frameIndex: key.frameIndex, maxPixelSize: key.pixelSize,
         adjustments: key.adjustments, prefersHDR: key.prefersHDR,
         usesSpatialPreview: key.usesSpatialPreview,
-        hdrFallback: key.needsSerialDecoder ? nil : largeImageDecoder, dngPlan: plan)
+        hdrFallback: key.needsSerialDecoder ? nil : largeImageDecoder, dngPlan: plan,
+        collectsMetadata: pageDetail && key.frameIndex == 0 && key.pixelSize != nil
+          && priority == .visible && ["jpg", "jpeg", "dng"].contains(url.pathExtension.lowercased()))
+      if let metadata {
+        try Task.checkCancellation()
+        await self.rememberMetadata(metadata, for: key.file, generation: key.generation)
+      }
       // Publish before completing the shared job, so later admitted work can
       // find these exact pixels even before the original waiter resumes.
-      return try await self.remember(frame, for: key)
+      return try await self.remember(frame, for: key,
+        displayed: isDenseViewerDetail && priority == .visible && adjustments.isIdentity)
     }
     try Task.checkCancellation()
     return frame
@@ -284,9 +385,28 @@ actor ImagePipeline {
 
   /// Looks for an exact RAM candidate before checking whether the source changed.
   func cachedStillFrame(
-    for asset: ImageAsset, maxPixelSize: Int, adjustments: ImageAdjustments, prefersHDR: Bool
+    for asset: ImageAsset, maxPixelSize: Int, adjustments: ImageAdjustments, prefersHDR: Bool,
+    departing: RenderedFrame? = nil
   ) -> RenderedFrame? {
-    guard !Task.isCancelled, cache.count > 0, !asset.isPlaybackMedia,
+    guard !Task.isCancelled, cache.count > 0 || !displayedStills.isEmpty else { return nil }
+    // Retrieve the destination before charging the outgoing image. The old
+    // frame can only be promoted under the exact version that produced it.
+    var destination: FrameCacheKey?
+    defer {
+      if exchangesDisplayedStills, let departing,
+        let old = displayedStills.first(where: { $0.value.image === departing.image }),
+        old.key.file.url != asset.url, old.key.generation == generation, let previous = old.value.frame {
+        if let destination { cache.removeValue(for: destination) }
+        let raw = ImageFormatRegistry.cameraRAWExtensions.contains(old.key.file.url.pathExtension.lowercased())
+        let cost = previous.image.bytesPerRow * previous.image.height
+        // Slot callbacks can arrive in any order. A departing JPEG must not
+        // evict a developed RAW whose incoming slot has yet to claim it.
+        if raw || rawReuseRemaining == 0 || cost <= cache.costLimit - cache.totalCost {
+          cache.insert(previous, for: old.key, cost: cost, reuseWindow: raw ? viewerPageSize : 0)
+        }
+      }
+    }
+    guard !asset.isPlaybackMedia,
       let knownSize = asset.byteCount, let byteCount = Int(exactly: knownSize), byteCount > 0,
       let modificationDate = asset.modificationDate else { return nil }
     // Folder scan dates cross the Rust boundary as Unix-epoch doubles. At
@@ -302,7 +422,13 @@ actor ImagePipeline {
       guard let frame = cachedFrame(for: key), frame.frameIndex == 0, frame.frameCount == 1
       else { continue }
       if freshVersion == nil { freshVersion = ImageFileVersion(url: asset.url) }
-      if freshVersion == file { return frame }
+      if freshVersion == file {
+        if exchangesDisplayedStills, departing != nil, adjustments.isIdentity {
+          destination = key
+          trackDisplayed(frame, for: key)
+        }
+        return frame
+      }
     }
     return nil
   }
@@ -320,13 +446,32 @@ actor ImagePipeline {
 
   private func cachedFrame(for key: FrameCacheKey) -> RenderedFrame? {
     guard key.generation == generation else { return nil }
-    return cache.value(for: key)
+    return cache.value(for: key) ?? displayedStills[key]?.frame
   }
 
-  private func remember(_ frame: RenderedFrame, for key: FrameCacheKey) throws -> RenderedFrame {
+  private func trackDisplayed(_ frame: RenderedFrame, for key: FrameCacheKey) {
+    guard displayedStills[key]?.image !== frame.image else { return }
+    if displayedStills.count >= 32 {
+      displayedStills = displayedStills.filter { $0.value.image != nil }
+      if displayedStills.count >= 32, let first = displayedStills.keys.first {
+        displayedStills.removeValue(forKey: first)
+      }
+    }
+    displayedStills[key] = DisplayedStill(image: frame.image,
+      sourcePixelSize: frame.sourcePixelSize, duration: frame.duration)
+  }
+
+  private func remember(_ frame: RenderedFrame, for key: FrameCacheKey,
+    displayed: Bool = false) throws -> RenderedFrame {
     try Task.checkCancellation()
     if key.pixelSize != nil, key.generation == generation {
-      cache.insert(frame, for: key, cost: frame.image.bytesPerRow * frame.image.height)
+      let cost = frame.image.bytesPerRow * frame.image.height
+      if displayed, exchangesDisplayedStills, frame.frameCount == 1, frame.frameIndex == 0,
+        key.frameIndex == 0, cost <= cache.costLimit {
+        trackDisplayed(frame, for: key)
+        if cost > cache.costLimit - cache.totalCost { return frame }
+      }
+      cache.insert(frame, for: key, cost: cost)
     }
     return frame
   }
@@ -344,6 +489,7 @@ actor ImagePipeline {
 
   func purgeCaches() async {
     generation &+= 1
+    displayedStills.removeAll()
     metadataCache.removeAll()
     cache.removeAll()
     decodedInputs.removeAll()
@@ -362,7 +508,15 @@ actor ImagePipeline {
   func setViewerVisibleItemCount(_ count: Int, prefersUneditedRAWFrames: Bool = false) {
     guard !Task.isCancelled else { return }
     let favorsFinalFrames = count > 4
-    let favorsRAWFrames = count == 1 && prefersUneditedRAWFrames
+    // A mixed page calls this once per tile. Do not switch the cache split
+    // back and forth as JPEG and RAW requests arrive in different orders.
+    if count != viewerPageSize || !favorsFinalFrames { rawReuseRemaining = 0 }
+    viewerPageSize = count
+    if favorsFinalFrames {
+      // Expire after a page of non-RAW requests, even at the same grid size.
+      rawReuseRemaining = prefersUneditedRAWFrames ? count : max(0, rawReuseRemaining - 1)
+    }
+    let favorsRAWFrames = (count == 1 && prefersUneditedRAWFrames) || rawReuseRemaining > 0
     guard favorsFinalViewerFrames != favorsFinalFrames
       || favorsUneditedRAWFrames != favorsRAWFrames else { return }
     favorsFinalViewerFrames = favorsFinalFrames
@@ -371,10 +525,16 @@ actor ImagePipeline {
   }
 
   private func allocateCacheBudget(_ budget: Int) {
-    let inputShare = favorsUneditedRAWFrames ? 0 : favorsFinalViewerFrames ? budget / 4 : budget / 2
+    // Under a contracted budget a fitted half-float RAW can be larger than
+    // the entire intermediate share. Reassign it to final frames on RAW grids.
+    let contracted = budget <= 32 * ImageLoadingPolicy.mebibyte
+    let denseInputShare = contracted ? budget / 8 : budget / 4
+    let finalOnly = favorsUneditedRAWFrames && (!favorsFinalViewerFrames || contracted)
+    let inputShare = finalOnly ? 0 : favorsFinalViewerFrames ? denseInputShare : budget / 2
     let inputBudget = reusesDecodedInputs ? min(64 * ImageLoadingPolicy.mebibyte, inputShare) : 0
     decodedInputs.setCostLimit(inputBudget)
     cache.costLimit = budget - inputBudget
+    if !exchangesDisplayedStills { displayedStills.removeAll() }
   }
 
   func decodeReuseSnapshot() -> ImageDecodeReuseSnapshot {
@@ -465,41 +625,7 @@ private actor ImageDecoder {
     if let source = imageSource(for: url) {
       let properties =
         CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] ?? [:]
-      let exif = dictionary(properties[kCGImagePropertyExifDictionary])
-      let tiff = dictionary(properties[kCGImagePropertyTIFFDictionary])
-      let gps = dictionary(properties[kCGImagePropertyGPSDictionary])
-      let capturedAt: String?
-      if let originalDate = text(exif[kCGImagePropertyExifDateTimeOriginal]) {
-        capturedAt = originalDate
-      } else {
-        capturedAt = text(tiff[kCGImagePropertyTIFFDateTime])
-      }
-      return ImageMetadata(
-        pixelWidth: number(properties[kCGImagePropertyPixelWidth]),
-        pixelHeight: number(properties[kCGImagePropertyPixelHeight]),
-        frameCount: max(1, CGImageSourceGetCount(source)),
-        bitDepth: optionalNumber(properties[kCGImagePropertyDepth]),
-        colorModel: text(properties[kCGImagePropertyColorModel]),
-        profileName: text(properties[kCGImagePropertyProfileName]),
-        typeIdentifier: CGImageSourceGetType(source) as String?,
-        orientation: optionalNumber(properties[kCGImagePropertyOrientation]),
-        hasAlpha: optionalBool(properties[kCGImagePropertyHasAlpha]),
-        dpiWidth: optionalDouble(properties[kCGImagePropertyDPIWidth]),
-        dpiHeight: optionalDouble(properties[kCGImagePropertyDPIHeight]),
-        cameraMake: text(tiff[kCGImagePropertyTIFFMake]),
-        cameraModel: text(tiff[kCGImagePropertyTIFFModel]),
-        lensModel: text(exif[kCGImagePropertyExifLensModel]),
-        imageDescription: text(tiff[kCGImagePropertyTIFFImageDescription]),
-        copyright: text(tiff[kCGImagePropertyTIFFCopyright]),
-        software: text(tiff[kCGImagePropertyTIFFSoftware]),
-        artist: text(tiff[kCGImagePropertyTIFFArtist]),
-        capturedAt: capturedAt,
-        exposureTime: optionalDouble(exif[kCGImagePropertyExifExposureTime]),
-        aperture: optionalDouble(exif[kCGImagePropertyExifFNumber]),
-        iso: isoValue(exif[kCGImagePropertyExifISOSpeedRatings]),
-        focalLength: optionalDouble(exif[kCGImagePropertyExifFocalLength]),
-        location: imageLocation(from: gps)
-      )
+      return metadata(from: source, properties: properties)
     }
 
     let image = try decodeCustomOrAppKit(url: url)
@@ -514,6 +640,46 @@ private actor ImageDecoder {
     )
   }
 
+  private func metadata(from source: CGImageSource, properties: [CFString: Any]) -> ImageMetadata {
+    let exif = dictionary(properties[kCGImagePropertyExifDictionary])
+    let tiff = dictionary(properties[kCGImagePropertyTIFFDictionary])
+    let gps = dictionary(properties[kCGImagePropertyGPSDictionary])
+    let capturedAt: String?
+    if let originalDate = text(exif[kCGImagePropertyExifDateTimeOriginal]) {
+      capturedAt = originalDate
+    } else {
+      capturedAt = text(tiff[kCGImagePropertyTIFFDateTime])
+    }
+    return ImageMetadata(
+      pixelWidth: number(properties[kCGImagePropertyPixelWidth]),
+      pixelHeight: number(properties[kCGImagePropertyPixelHeight]),
+      frameCount: max(1, CGImageSourceGetCount(source)),
+      bitDepth: optionalNumber(properties[kCGImagePropertyDepth]),
+      colorModel: text(properties[kCGImagePropertyColorModel]),
+      profileName: text(properties[kCGImagePropertyProfileName]),
+      typeIdentifier: CGImageSourceGetType(source) as String?,
+      orientation: optionalNumber(properties[kCGImagePropertyOrientation]),
+      hasAlpha: optionalBool(properties[kCGImagePropertyHasAlpha]),
+      dpiWidth: optionalDouble(properties[kCGImagePropertyDPIWidth]),
+      dpiHeight: optionalDouble(properties[kCGImagePropertyDPIHeight]),
+      cameraMake: text(tiff[kCGImagePropertyTIFFMake]),
+      cameraModel: text(tiff[kCGImagePropertyTIFFModel]),
+      lensModel: text(exif[kCGImagePropertyExifLensModel]),
+      imageDescription: text(tiff[kCGImagePropertyTIFFImageDescription]),
+      copyright: text(tiff[kCGImagePropertyTIFFCopyright]),
+      software: text(tiff[kCGImagePropertyTIFFSoftware]),
+      artist: text(tiff[kCGImagePropertyTIFFArtist]),
+      capturedAt: capturedAt,
+      exposureTime: optionalDouble(exif[kCGImagePropertyExifExposureTime]),
+      aperture: optionalDouble(exif[kCGImagePropertyExifFNumber]),
+      iso: isoValue(exif[kCGImagePropertyExifISOSpeedRatings]),
+      focalLength: optionalDouble(exif[kCGImagePropertyExifFocalLength]),
+      location: imageLocation(from: gps)
+    )
+  }
+
+  typealias Output = (frame: RenderedFrame, metadata: ImageMetadata?)
+
   func renderFrame(
     file: ImageFileVersion,
     inputGeneration: UInt64,
@@ -522,8 +688,9 @@ private actor ImageDecoder {
     adjustments: ImageAdjustments,
     prefersHDR: Bool,
     usesSpatialPreview: Bool,
-    hdrFallback: ImageDecoder? = nil, dngPlan: VisibleDNGReadPlan = .init()
-  ) async throws -> RenderedFrame {
+    hdrFallback: ImageDecoder? = nil, dngPlan: VisibleDNGReadPlan = .init(),
+    collectsMetadata: Bool
+  ) async throws -> Output {
     try Task.checkCancellation()
     // Gain-map JPEG and high-bit HEIC/AVIF can require a full HDR workspace too.
     // Inspect before decoding and route them through the single large-image actor.
@@ -534,14 +701,39 @@ private actor ImageDecoder {
       return try await hdrFallback.renderFrame(file: file, inputGeneration: inputGeneration,
         frameIndex: frameIndex,
         maxPixelSize: maxPixelSize, adjustments: adjustments, prefersHDR: prefersHDR,
-        usesSpatialPreview: usesSpatialPreview)
+        usesSpatialPreview: usesSpatialPreview, collectsMetadata: collectsMetadata)
     }
-    return try autoreleasepool {
-      try decodeFrame(file: file, inputGeneration: inputGeneration,
-        frameIndex: frameIndex, maxPixelSize: maxPixelSize,
-        adjustments: adjustments, prefersHDR: prefersHDR, usesSpatialPreview: usesSpatialPreview,
-        dngPlan: dngPlan, inspectedSDRSource: inspectedSource)
+    let readStart = dngPlan.sequential ? ProcessInfo.processInfo.systemUptime : 0
+    let bytes = dngPlan.sequential ? try VisibleDNGReadAhead.sequentialInput(file) : nil
+    func decode() throws -> Output {
+      try autoreleasepool {
+        try decodeFrame(file: file, inputGeneration: inputGeneration,
+          frameIndex: frameIndex, maxPixelSize: maxPixelSize,
+          adjustments: adjustments, prefersHDR: prefersHDR, usesSpatialPreview: usesSpatialPreview,
+          bytes: bytes, inspectedSDRSource: inspectedSource, cacheSource: !dngPlan.adviseCurrent,
+          collectsMetadata: collectsMetadata)
+      }
     }
+    if dngPlan.adviseCurrent {
+      VisibleDNGReadAhead.advise(file, paceCurrentRead: true)
+      try Task.checkCancellation()
+      return try decode()
+    }
+    guard let bytes, let takeHints = dngPlan.takeHints else { return try decode() }
+    let limit = VisibleDNGReadAhead.nextHintBytes(readBytes: bytes.count,
+      elapsed: ProcessInfo.processInfo.systemUptime - readStart)
+    guard limit > 0 else { return try decode() }
+    let hints = await takeHints(limit)
+    try Task.checkCancellation()
+    guard !hints.isEmpty else { return try decode() }
+    // The current file is now entirely in memory. Some USB bridges block
+    // inside F_RDADVISE. Overlap that bounded hint with sensor development
+    // and join it before releasing the same scheduler slot.
+    async let advice: Void = VisibleDNGReadAhead.advisePending(hints)
+    let frame = try decode()
+    await advice
+    try Task.checkCancellation()
+    return frame
   }
 
   private func decodeFrame(
@@ -551,18 +743,17 @@ private actor ImageDecoder {
     maxPixelSize: Int?,
     adjustments: ImageAdjustments,
     prefersHDR: Bool,
-    usesSpatialPreview: Bool, dngPlan: VisibleDNGReadPlan, inspectedSDRSource: CGImageSource?
-  ) throws -> RenderedFrame {
+    usesSpatialPreview: Bool, bytes: Data?, inspectedSDRSource: CGImageSource?, cacheSource: Bool,
+    collectsMetadata: Bool
+  ) throws -> Output {
     try Task.checkCancellation()
     let url = file.url
     // The routing check above already tested both gain-map formats for this
     // exact source. Only reuse a negative result on the same actor and call.
-    if dngPlan.adviseCurrent { VisibleDNGReadAhead.advise(file) }
-    let bytes = dngPlan.sequential ? try VisibleDNGReadAhead.sequentialInput(file) : nil
     let memorySource = bytes.flatMap {
       CGImageSourceCreateWithData($0 as CFData, [kCGImageSourceShouldCache: false] as CFDictionary)
     }
-    let source = inspectedSDRSource ?? memorySource ?? imageSource(for: file)
+    let source = inspectedSDRSource ?? memorySource ?? imageSource(for: file, cache: cacheSource)
     let frameCount = max(1, source.map(CGImageSourceGetCount) ?? 1)
     let frameIndex = min(max(0, requestedFrameIndex), frameCount - 1)
     let pixelBucket = maxPixelSize ?? 0
@@ -577,9 +768,13 @@ private actor ImageDecoder {
     else if let source { preservesHDRSource = shouldPreserveHDR(source: source, url: url) }
     else { preservesHDRSource = true }
     var sourcePixelSize: CGSize?
+    var header: ImageMetadata?
     if let source,
       let properties = CGImageSourceCopyPropertiesAtIndex(source, frameIndex, nil) as? [CFString: Any]
     {
+      if collectsMetadata && frameIndex == 0 {
+        header = metadata(from: source, properties: properties)
+      }
       let width = number(properties[kCGImagePropertyPixelWidth])
       let height = number(properties[kCGImagePropertyPixelHeight])
       if width > 0, height > 0 {
@@ -590,6 +785,7 @@ private actor ImageDecoder {
     let decodePixels = cropDecodePixelSize(
       requestedPixels: maxPixelSize, sourceSize: sourcePixelSize, adjustments: adjustments)
 
+    try Task.checkCancellation()
     let input: CIImage
     var isDirectRAW = false
     var directlyDecodedBitmap: CGImage?
@@ -642,7 +838,7 @@ private actor ImageDecoder {
       pixelBucket == 0 || max(bitmap.width, bitmap.height) <= pixelBucket
     {
       try Task.checkCancellation()
-      return RenderedFrame(
+      return (RenderedFrame(
         image: bitmap,
         frameIndex: frameIndex,
         frameCount: frameCount,
@@ -650,7 +846,7 @@ private actor ImageDecoder {
           animationDuration(source: $0, frameIndex: frameIndex, frameCount: frameCount)
         },
         sourcePixelSize: sourcePixelSize
-      )
+      ), header)
     }
 
     try Task.checkCancellation()
@@ -685,7 +881,7 @@ private actor ImageDecoder {
       : CGColorSpace(name: CGColorSpace.displayP3)!
     let outputFormat: CIFormat = prefersHDR ? .RGBAh : .RGBA8
 
-    if isDirectRAW, let nextDNG = dngPlan.next { VisibleDNGReadAhead.advise(nextDNG) }
+    try Task.checkCancellation()
     let colorManagedImage = context.createCGImage(
       image,
       from: extent,
@@ -723,7 +919,7 @@ private actor ImageDecoder {
       sourcePixelSize: sourcePixelSize
     )
     try Task.checkCancellation()
-    return frame
+    return (frame, header)
   }
 
   func purgeCaches() {
@@ -744,7 +940,7 @@ private actor ImageDecoder {
     imageSource(for: ImageFileVersion(url: url))
   }
 
-  private func imageSource(for file: ImageFileVersion) -> CGImageSource? {
+  private func imageSource(for file: ImageFileVersion, cache: Bool = true) -> CGImageSource? {
     let key = file.encoded
     if let cached = sourceCache.object(forKey: key) {
       return cached.source
@@ -760,7 +956,7 @@ private actor ImageDecoder {
       return nil
     }
 
-    sourceCache.setObject(ImageSourceBox(source), forKey: key)
+    if cache { sourceCache.setObject(ImageSourceBox(source), forKey: key) }
     return source
   }
 

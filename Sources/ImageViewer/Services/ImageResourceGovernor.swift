@@ -23,6 +23,8 @@ struct ImageResourceUpdate: Sendable {
 
 enum ImageResourceWorkload: Equatable, Sendable {
   case source
+  /// A first frame for a visible movie. Same decoder and shared slot as a thumbnail.
+  case viewerPoster
   /// Read still-image properties/headers, with no bitmap generation fallback.
   /// Keep the shared slot and pressure limits without full-decode pacing.
   case metadataHeader
@@ -34,7 +36,7 @@ enum ImageResourceWorkload: Equatable, Sendable {
 
   func pacingDelayMilliseconds(_ plannedDelay: Int) -> Int {
     switch self {
-    case .source: plannedDelay
+    case .source, .viewerPoster: plannedDelay
     case .metadataHeader, .cachedThumbnail, .overviewPreview: 0
     }
   }
@@ -50,6 +52,7 @@ actor ImageResourceGovernor {
 
   private struct Request {
     let storage: ImageStorageKind
+    let url: URL
     var waiters: Int
   }
 
@@ -68,8 +71,13 @@ actor ImageResourceGovernor {
     maxConcurrentTasks: 4)
   private var requests: [ImageResourceWorkKey: Request] = [:]
   // Only actual visible detail requests, never neighbours inferred from a folder.
-  private var pendingDNGs: [(key: ImageResourceWorkKey, file: ImageFileVersion, hinted: Bool)] = []
+  private var pendingDetails: [(key: ImageResourceWorkKey, file: ImageFileVersion, rawFirst: Bool, hinted: Bool)] = []
   private var activeOperations: [UUID: ImageStorageKind] = [:]
+  private var unmountRevision: UInt64 = 0
+  private var recentUnmounts: [(revision: UInt64, prefix: String)] = []
+  private var lastViewerPreview: (directory: URL, storage: ImageStorageKind, end: ContinuousClock.Instant,
+    duration: Duration)?
+  private var lastDetail: (directory: URL, end: ContinuousClock.Instant, duration: Duration)?
   private var schedulingRevision: UInt64 = 0
   private var resourceRevision: UInt64 = 0
   private var clients: [UUID: @Sendable (ImageResourceUpdate) async -> Void] = [:]
@@ -170,11 +178,11 @@ actor ImageResourceGovernor {
 
   func value<Value: Sendable>(
     for key: ImageResourceWorkKey, url: URL, priority: ImageWorkPriority = .visible,
-    workload: ImageResourceWorkload = .source, visibleDNG: ImageFileVersion? = nil,
+    workload: ImageResourceWorkload = .source, visibleSource: ImageFileVersion? = nil,
     operation: @escaping @Sendable (Int) async throws -> Value
   ) async throws -> Value {
     try await pacedValue(for: key, url: url, priority: priority, workload: workload,
-      triesEmbeddedPreview: false, visibleDNG: visibleDNG) { slot, _ in try await operation(slot) }
+      triesEmbeddedPreview: false, visibleSource: visibleSource) { slot, _ in try await operation(slot) }
   }
 
   /// A visible tile may use part of the source delay before trying a small
@@ -182,14 +190,25 @@ actor ImageResourceGovernor {
   func pacedValue<Value: Sendable>(
     for key: ImageResourceWorkKey, url: URL, priority: ImageWorkPriority,
     workload: ImageResourceWorkload = .source, triesEmbeddedPreview: Bool,
-    visibleDNG: ImageFileVersion? = nil,
+    isDenseViewerPreview: Bool = false,
+    visibleSource: ImageFileVersion? = nil,
     operation: @escaping @Sendable (Int, Int) async throws -> Value
   ) async throws -> Value {
     try Task.checkCancellation()
     beginMonitoringPressure()
-    let largeDNG = priority == .visible && visibleDNG?.url == url
-      && visibleDNG.map(VisibleDNGReadAhead.canReadSequentially) == true
-    let storage = await storageKind(for: url, visibleLargeDNG: largeDNG)
+    let revision = unmountRevision
+    let detail = priority == .viewerDetail
+    let largeDNG = (priority == .visible || detail) && visibleSource?.url == url
+      && visibleSource.map(VisibleDNGReadAhead.canReadSequentially) == true
+    // A fixed USB bridge can hide the medium type. Only the dense viewer
+    // gets the single-worker flash budget for its tiny embedded first pass.
+    let densePreview = triesEmbeddedPreview && priority == .interactivePreview && isDenseViewerPreview
+    let denseJPEG = detail && ["jpg", "jpeg"].contains(url.pathExtension.lowercased())
+    let storage = await storageKind(for: url, visibleDenseSource: largeDNG || densePreview || denseJPEG)
+    let serialDetail = detail && (largeDNG || denseJPEG) && (storage == .external || storage == .removable)
+    if wasUnmounted(url, since: revision) {
+      throw CancellationError()
+    }
     try Task.checkCancellation()
     if priority == .prefetch, !limits(for: storage).permitsSpeculation {
       throw CancellationError()
@@ -197,21 +216,28 @@ actor ImageResourceGovernor {
     if priority == .idleThumbnail, !permitsIdleThumbnails(for: storage) {
       throw CancellationError()
     }
+    // Order only admitted detail work. Under warning, group sensor development
+    // without granting speculation or blocking the next navigation preview.
+    let rawFirst = serialDetail && largeDNG && permitsVisibleDNGProcessing(on: storage)
+      && snapshot.physicalMemory >= 16 << 30
     if var request = requests[key] {
       request.waiters += 1
       requests[key] = request
     } else {
-      requests[key] = Request(storage: storage, waiters: 1)
-      if let visibleDNG, priority == .visible, visibleDNG.url == url,
+      requests[key] = Request(storage: storage, url: url, waiters: 1)
+      if let visibleSource, priority == .visible || detail, visibleSource.url == url,
         storage == .external || storage == .removable {
-        pendingDNGs.append((key, visibleDNG, false))
+        pendingDetails.append((key, visibleSource, rawFirst, false))
       }
     }
     await refreshScheduling()
     let result: ImageResourceResult
     let executionID = UUID()
     do {
-      result = try await scheduler.value(for: key, priority: priority) { slot in
+      if wasUnmounted(url, since: revision) {
+        throw CancellationError()
+      }
+      result = try await scheduler.value(for: key, priority: rawFirst ? .viewerRAWDetail : priority) { slot in
         await self.operationStarted(executionID, storage: storage)
         do {
           // Evaluate source pacing at execution time. Cache-only PNG restoration
@@ -219,9 +245,23 @@ actor ImageResourceGovernor {
           // waiting through a delay intended for expensive source decoding.
           let (delay, remaining) = await self.executionDelays(for: storage, workload: workload,
             triesEmbeddedPreview: triesEmbeddedPreview && priority == .interactivePreview)
-          if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
+          let visiblePoster = workload == .viewerPoster && priority == .interactivePreview
+          let wait: Duration
+          if visiblePoster {
+            wait = await self.posterWait(for: url, storage: storage, delay: delay)
+          } else {
+            wait = serialDetail ? await self.detailWait(for: url, storage: storage, delay: delay)
+              : Duration.milliseconds(delay)
+          }
+          if wait > .zero { try await Task.sleep(for: wait) }
           try Task.checkCancellation()
+          let viewerPreview = visiblePoster || (triesEmbeddedPreview && priority == .interactivePreview)
+          let start = serialDetail || viewerPreview ? ContinuousClock.now : nil
           let value = try await operation(slot, remaining)
+          if let start, !Task.isCancelled {
+            if viewerPreview { await self.recordViewerPreview(for: url, storage: storage, start: start) }
+            else { await self.recordDetail(for: url, start: start) }
+          }
           await self.operationFinished(executionID)
           return ImageResourceResult(value: value)
         } catch {
@@ -240,12 +280,75 @@ actor ImageResourceGovernor {
     return value
   }
 
+  // A serial photo preview or poster already separates decoder starts. Deduct only
+  // actual work from the warning delay, once, within the same visible burst.
+  private func posterWait(for url: URL, storage: ImageStorageKind, delay: Int) -> Duration {
+    let previous = lastViewerPreview
+    lastViewerPreview = nil
+    let full = Duration.milliseconds(delay)
+    guard delay > 12, let previous, snapshot.memoryPressure == .warning,
+      snapshot.isAppActive, !snapshot.lowPowerMode, snapshot.thermal == .nominal,
+      (snapshot.cpuBusyFraction ?? 0) < 0.65, mode == .comfortable || mode == .priority,
+      storage == .internalSSD || storage == .external || storage == .removable, storage == previous.storage,
+      limits(for: storage).totalConcurrentLoads == 1,
+      ContinuousClock.now - previous.end < .milliseconds(250),
+      url.deletingLastPathComponent() == previous.directory else { return full }
+    return max(.milliseconds(12), full - previous.duration)
+  }
+
+  private func recordViewerPreview(for url: URL, storage: ImageStorageKind, start: ContinuousClock.Instant) {
+    guard snapshot.memoryPressure == .warning else { return }
+    let end = ContinuousClock.now
+    lastViewerPreview = (url.deletingLastPathComponent(), storage, end, end - start)
+  }
+
+  /// A slow serial read has already spaced out two decoder starts. Count
+  /// that time once for adjacent settled tiles. Never change worker count,
+  /// accelerate a burst of cache hits or spend credit on another directory.
+  private func detailWait(for url: URL, storage: ImageStorageKind, delay: Int) -> Duration {
+    let full = Duration.milliseconds(delay)
+    guard delay > 12, let lastDetail, permitsVisibleDNGProcessing(on: storage),
+      (snapshot.cpuBusyFraction ?? 0) < 0.65,
+      ContinuousClock.now - lastDetail.end < .milliseconds(250),
+      url.deletingLastPathComponent() == lastDetail.directory else { return full }
+    return max(.milliseconds(12), full - lastDetail.duration)
+  }
+
+  private func recordDetail(for url: URL, start: ContinuousClock.Instant) {
+    let end = ContinuousClock.now
+    lastDetail = (url.deletingLastPathComponent(), end, end - start)
+  }
+
+  // Classification and scheduler admission both suspend. Retain a bounded
+  // event history so neither hop can re-admit a stale request on a remount.
+  private func wasUnmounted(_ url: URL, since revision: UInt64) -> Bool {
+    guard revision != unmountRevision, url.isFileURL else { return false }
+    if unmountRevision &- revision > UInt64(recentUnmounts.count) { return true }
+    return recentUnmounts.contains { $0.revision > revision && url.path.hasPrefix($0.prefix) }
+  }
+
+  func volumeUnmounted(_ volume: URL) async {
+    guard volume.isFileURL, volume.path != "/" else { return }
+    unmountRevision &+= 1
+    let prefix = volume.path + "/"
+    lastDetail = nil
+    lastViewerPreview = nil
+    recentUnmounts.append((unmountRevision, prefix))
+    if recentUnmounts.count > 16 { recentUnmounts.removeFirst() }
+    let keys = Set(requests.compactMap { key, request in
+      request.url.isFileURL && request.url.path.hasPrefix(prefix) ? key : nil
+    })
+    pendingDetails.removeAll { keys.contains($0.key) }
+    await scheduler.cancel(keys: keys)
+    await classifier.invalidate(volume: volume)
+  }
+
   func stateSnapshot() async -> ImageWorkSchedulerState { await scheduler.stateSnapshot() }
 
-  private func storageKind(for url: URL, visibleLargeDNG: Bool = false) async -> ImageStorageKind {
+  private func storageKind(for url: URL, visibleDenseSource: Bool = false) async -> ImageStorageKind {
     if let storageOverride { return storageOverride }
     if let storageResolver { return await storageResolver(url) }
-    return await classifier.storageKind(for: url, visibleLargeDNG: visibleLargeDNG)
+    return await classifier.storageKind(for: url, visibleDenseSource: visibleDenseSource)
   }
 
   private func limits(for storage: ImageStorageKind) -> ImageResourceLimits {
@@ -274,30 +377,55 @@ actor ImageResourceGovernor {
   }
 
   /// Only the admitted visible RAW can use a temporary sequential input.
-  /// The following queued RAW receives a kernel hint, never a second buffer.
   func visibleDNGPlan(for key: ImageResourceWorkKey) -> VisibleDNGReadPlan {
-    guard let index = pendingDNGs.firstIndex(where: { $0.key == key }) else { return .init() }
-    let entry = pendingDNGs.remove(at: index)
+    guard let index = pendingDetails.firstIndex(where: { $0.key == key }) else { return .init() }
+    let entry = pendingDetails.remove(at: index)
     let current = entry.file
     guard !Task.isCancelled, let storage = requests[key]?.storage,
       permitsVisibleDNGProcessing(on: storage) else { return .init() }
-    // Under warning, no file-sized input and no speculation. Give the OS a
-    // sequential access hint only for the already admitted current decode.
     if snapshot.memoryPressure == .warning {
+      // Keep the current file in the reclaimable filesystem cache. A Data
+      // source would overlap sensor development with an entire compressed RAW.
       return VisibleDNGReadPlan(adviseCurrent: !entry.hinted && VisibleDNGReadAhead.canReadSequentially(current))
     }
     guard snapshot.memoryPressure == .normal else { return .init() }
     var plan = VisibleDNGReadPlan()
     plan.sequential = snapshot.physicalMemory >= 16 << 30
       && VisibleDNGReadAhead.canReadSequentially(current)
-    guard let next = pendingDNGs.first,
-      !next.hinted, next.key.namespace == key.namespace, requests[next.key]?.storage == storage,
-      current.url != next.file.url,
-      current.url.deletingLastPathComponent() == next.file.url.deletingLastPathComponent()
-    else { return plan }
-    pendingDNGs[0].hinted = true
-    plan.next = next.file
+    if plan.sequential {
+      plan.takeHints = { [weak self] budget in
+        await self?.takeHints(after: key, current: current, budget: budget) ?? []
+      }
+    }
     return plan
+  }
+
+  /// Resolve the next inputs *after* the slow read. Other visible tiles may
+  /// have arrived or disappeared while it ran. Share one measured byte budget
+  /// across small files and never allocate another input buffer here.
+  private func takeHints(after key: ImageResourceWorkKey, current: ImageFileVersion,
+    budget: Int) -> [VisibleDNGReadPlan.Hint] {
+    guard budget > 0, !Task.isCancelled, let request = requests[key],
+      request.url == current.url, permitsVisibleDNGReadAhead(on: request.storage)
+    else { return [] }
+    var remaining = min(budget, 48 << 20)
+    var hints: [VisibleDNGReadPlan.Hint] = []
+    let directory = current.url.deletingLastPathComponent()
+    for rawFirst in [true, false] {
+      for index in pendingDetails.indices {
+        let next = pendingDetails[index]
+        guard next.rawFirst == rawFirst, !next.hinted, next.key.namespace == key.namespace,
+          requests[next.key]?.storage == request.storage, let count = next.file.byteCount, count > 0,
+          next.file.url != current.url, next.file.url.deletingLastPathComponent() == directory,
+          !hints.contains(where: { $0.file.url == next.file.url }) else { continue }
+        let length = min(remaining, count)
+        pendingDetails[index].hinted = true
+        hints.append(.init(file: next.file, byteLimit: length))
+        remaining -= length
+        if remaining == 0 || hints.count == 4 || VisibleDNGReadAhead.eligible(next.file) { return hints }
+      }
+    }
+    return hints
   }
 
   func permitsVisibleDNGReadAhead(on storage: ImageStorageKind) -> Bool {
@@ -327,7 +455,7 @@ actor ImageResourceGovernor {
     if var request = requests[key] {
       request.waiters -= 1
       requests[key] = request.waiters > 0 ? request : nil
-      if request.waiters == 0 && !pendingDNGs.isEmpty { pendingDNGs.removeAll { $0.key == key } }
+      if request.waiters == 0 && !pendingDetails.isEmpty { pendingDetails.removeAll { $0.key == key } }
     }
     await refreshScheduling()
   }

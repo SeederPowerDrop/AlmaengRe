@@ -96,7 +96,7 @@ struct AboutView: View {
       .buttonStyle(.plain)
       .keyboardShortcut(.cancelAction)
       .accessibilityLabel(text("close"))
-      .help(text("close"))
+      .viewerHelp(text("close"))
       .viewerPadding(.trailing, 7)
     }
     .viewerFrame(height: 42)

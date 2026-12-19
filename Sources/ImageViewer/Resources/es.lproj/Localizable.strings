@@ -887,6 +887,7 @@
 "startup.restoreWorkspace" = "Volver a abrir la carpeta anterior al iniciar";
 "update.complete" = "Actualizado a AlmaengRe %@";
 "update.summary.1.6" = "Copia, mueve o muestra carpetas en Finder desde el árbol de carpetas. También puedes elegir reabrir la carpeta anterior al iniciar.";
+"update.summary.1.6.1" = "Hemos mejorado la navegación por las fotos y la vista previa de vídeos. Activa o desactiva la ayuda con atajos de teclado en la pantalla de inicio o en Ajustes.";
 
 "edited.save.title" = "Guardar imagen editada…";
 

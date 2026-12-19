@@ -21,7 +21,7 @@ struct PhotoMarkCSVExportButton: View {
       .fixedSize(horizontal: true, vertical: false)
       .disabled(!marks.isReady || marks.classifiedFileCount == 0 || isExporting
         || marks.isRefreshingTracking || assets?.isEmpty == true)
-      .help(PhotoMarkReportL10n.text(assets == nil ? "export.detail" : "export.currentHelp"))
+      .viewerHelp(PhotoMarkReportL10n.text(assets == nil ? "export.detail" : "export.currentHelp"))
       .accessibilityIdentifier(assets == nil ? "classification.report.exportCSV" : "classification.current.exportCSV")
       if let exportStatus {
         Label(exportStatus, systemImage: "checkmark.circle")

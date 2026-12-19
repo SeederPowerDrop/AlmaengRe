@@ -887,6 +887,7 @@
 "startup.restoreWorkspace" = "Vorherigen Ordner beim Start öffnen";
 "update.complete" = "AlmaengRe wurde auf %@ aktualisiert";
 "update.summary.1.6" = "Kopiere oder verschiebe Ordner im Ordnerbaum oder zeige sie im Finder an. Du kannst auch den vorherigen Ordner beim Start wieder öffnen.";
+"update.summary.1.6.1" = "Das Blättern durch Fotos und die Videovorschau wurden verbessert. Hinweise mit Tastenkürzeln lassen sich auf der Startseite oder in den Einstellungen ein- und ausschalten.";
 
 "edited.save.title" = "Bearbeitetes Bild sichern…";
 

@@ -6,11 +6,11 @@ struct ImageEditHistoryControls: View {
     HStack(spacing: 12) {
       Button(action: store.undoImageEdit) {
         Label(L10n.text("edited.undo"), systemImage: "arrow.uturn.backward")
-      }.disabled(!store.canUndoImageEdit).help(L10n.text("edited.undo"))
+      }.disabled(!store.canUndoImageEdit).viewerHelp(L10n.text("edited.undo"))
         .accessibilityIdentifier("editor.undo")
       Button(action: store.redoImageEdit) {
         Label(L10n.text("다시 실행"), systemImage: "arrow.uturn.forward")
-      }.disabled(!store.canRedoImageEdit).help(L10n.text("다시 실행"))
+      }.disabled(!store.canRedoImageEdit).viewerHelp(L10n.text("다시 실행"))
         .accessibilityIdentifier("editor.redo")
     }.labelStyle(.iconOnly).buttonStyle(.bordered).controlSize(.small)
   }

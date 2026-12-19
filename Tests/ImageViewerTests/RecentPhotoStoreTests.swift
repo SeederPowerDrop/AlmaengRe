@@ -6,6 +6,53 @@ import Testing
 @Suite("최근 본 사진 기록", .serialized)
 @MainActor
 struct RecentPhotoStoreTests {
+  @Test("같은 폴더의 여러 화면에서 최근 항목을 바꿔도 폴더 권한과 열기 순서를 유지한다")
+  func multiPageHistoryUsesSavedLocation() async throws {
+    let fixture = try Fixture()
+    defer { fixture.cleanup() }
+    let store = RecentPhotoStore(defaults: fixture.defaults)
+    store.recordFolder(url: fixture.root)
+    let original = try #require(store.folders.first)
+    let photo = try fixture.asset("다음 페이지 #1.jpg")
+    #expect(store.collectionIndex(for: photo) == 0)
+    store.record(photo, deferringFileAccess: true, enrichmentDelay: .seconds(10), coalescingPageSave: true)
+    let movie = try fixture.asset("skip.MP4")
+    store.record(movie, deferringFileAccess: true)
+    #expect(store.items.map(\.id) == [photo.sessionID])
+    #expect(store.folders.first?.location == original.location)
+    #expect(store.folders.first?.lastOpened == original.lastOpened)
+    #expect(store.items.first?.collectionLocation == original.location)
+    store.flushPageSave()
+    #expect(RecentPhotoStore(defaults: fixture.defaults).folders == store.folders)
+    store.clear()
+    #expect(store.collectionIndex(for: photo) == nil)
+  }
+
+  @Test("동시에 표시한 여러 장의 기록은 메모리에 즉시 반영하고 저장과 삭제 순서를 지킨다")
+  func coalescedPageHistory() async throws {
+    let fixture = try Fixture()
+    defer { fixture.cleanup() }
+    let store = RecentPhotoStore(defaults: fixture.defaults)
+    store.recordFolder(url: fixture.root)
+    let original = fixture.defaults.data(forKey: RecentPhotoStore.defaultsKey)
+    for index in 0..<9 {
+      let asset = try fixture.asset("page-\(index).jpg")
+      store.record(asset, at: Date(timeIntervalSince1970: Double(index)), deferringFileAccess: true,
+        enrichmentDelay: .seconds(30), coalescingPageSave: true)
+      #expect(store.items.first?.id == asset.sessionID)
+    }
+    #expect(fixture.defaults.data(forKey: RecentPhotoStore.defaultsKey) == original)
+    store.flushPageSave()
+    #expect(RecentPhotoStore(defaults: fixture.defaults).folders == store.folders)
+    let latest = try fixture.asset("latest.jpg")
+    store.record(latest, deferringFileAccess: true, enrichmentDelay: .seconds(30), coalescingPageSave: true)
+    try await waitForBookmark { RecentPhotoStore(defaults: fixture.defaults).items.first?.id == latest.sessionID }
+    store.record(latest, deferringFileAccess: true, enrichmentDelay: .seconds(30), coalescingPageSave: true)
+    store.clear()
+    await Task.yield()
+    #expect(fixture.defaults.data(forKey: RecentPhotoStore.defaultsKey) == nil)
+  }
+
   @Test("연속 이동 도중 최근 사진은 즉시 기록하고 파일 접근은 마지막 이동 뒤에 시작한다")
   func newPagePostponesPendingBookmarks() async throws {
     let fixture = try Fixture()

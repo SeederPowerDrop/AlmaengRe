@@ -37,7 +37,7 @@ struct SingleMediaPlaybackControls: View {
   private var autoplayToggle: some View {
     Toggle(MediaPlaybackL10n.text("single.autoplay"), isOn: $autoplay)
       .toggleStyle(.switch).fixedSize()
-      .help(MediaPlaybackL10n.text("single.autoplay.help"))
+      .viewerHelp(MediaPlaybackL10n.text("single.autoplay.help"))
       .accessibilityIdentifier("media.single.autoplay")
   }
 
@@ -62,7 +62,7 @@ struct SingleMediaPlaybackControls: View {
         .viewerFrame(minHeight: 24).fixedSize()
     }
     .buttonStyle(ViewerActionButtonStyle(prominent: soundMode == .session, compact: true))
-    .help(MediaPlaybackL10n.text("single.sound.help"))
+    .viewerHelp(MediaPlaybackL10n.text("single.sound.help"))
     .accessibilityValue(MediaPlaybackL10n.text(soundMode.valueKey))
     .accessibilityAddTraits(soundMode == .session ? .isSelected : [])
     .accessibilityIdentifier("media.single.sound")
@@ -78,7 +78,7 @@ struct VideoRepeatButton: View {
         .fixedSize()
     }
     .buttonStyle(ViewerActionButtonStyle(prominent: isEnabled, compact: true))
-    .help(MediaPlaybackL10n.text("video.repeat.help"))
+    .viewerHelp(MediaPlaybackL10n.text("video.repeat.help"))
     .accessibilityAddTraits(isEnabled ? .isSelected : [])
     .accessibilityIdentifier("media.video.repeat")
   }

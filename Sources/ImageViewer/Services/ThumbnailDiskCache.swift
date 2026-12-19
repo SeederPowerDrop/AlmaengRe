@@ -122,6 +122,16 @@ actor ThumbnailDiskCache {
   }
 
   /// Checks the small in-memory metadata index without opening or decoding PNGs.
+  func containsPreview(for key: ThumbnailCacheKey) -> Bool {
+    loadIfNeeded()
+    let id = identifier(sourceHash: sourceHash(for: key), tier: .preview, pixelSize: key.pixelSize)
+    guard let entry = entries[id], entry.isReadable, !entry.needsRemoval,
+      let attributes = try? files.attributesOfItem(atPath: directory.appendingPathComponent(id).path)
+    else { return false }
+    return (attributes[.size] as? NSNumber)?.intValue == entry.byteCount
+      && attributes[.modificationDate] as? Date == entry.persistedLastAccess
+  }
+
   func contains(for key: ThumbnailCacheKey, allowsSmaller: Bool = false) -> Bool {
     loadIfNeeded()
     return !candidates(for: key, allowsSmaller: allowsSmaller).isEmpty

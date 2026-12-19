@@ -142,7 +142,7 @@ struct BatchExportView: View {
           Button("저장 폴더 선택…") { chooseDestination() }
           Text(destinationFolder?.path ?? L10n.text("저장할 폴더를 선택하세요."))
             .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-            .help(destinationFolder?.path ?? "")
+            .viewerHelp(destinationFolder?.path ?? "")
         }
         Text("원본을 보존하고 현재 조정값을 적용한 새 파일을 만듭니다. 이름이 겹치면 번호를 붙입니다. 애니메이션·다중 페이지는 첫 프레임만 저장합니다.")
           .font(ViewerUIMetrics.font(.caption)).foregroundStyle(.secondary)
@@ -157,11 +157,11 @@ struct BatchExportView: View {
         Table(items) {
           TableColumn("현재 이름") { item in
             Text(item.sourceURL.lastPathComponent)
-              .lineLimit(1).truncationMode(.middle).help(item.sourceURL.path)
+              .lineLimit(1).truncationMode(.middle).viewerHelp(item.sourceURL.path)
           }
           TableColumn("저장할 이름") { item in
             Text(item.destinationURL.lastPathComponent)
-              .lineLimit(1).truncationMode(.middle).help(item.destinationURL.path)
+              .lineLimit(1).truncationMode(.middle).viewerHelp(item.destinationURL.path)
           }
         }
         if let errorMessage {

@@ -66,7 +66,7 @@ struct SelectionViewingBanner: View {
       Label(BatchActionsL10n.text("selection.view.return"), systemImage: "square.grid.3x3")
     }
     .buttonStyle(ViewerActionButtonStyle())
-    .help(BatchActionsL10n.text("selection.view.help"))
+    .viewerHelp(BatchActionsL10n.text("selection.view.help"))
   }
 }
 

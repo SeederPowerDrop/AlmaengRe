@@ -52,6 +52,25 @@ struct VideoMediaReaderTests {
     #expect(max(directlyBounded.image.width, directlyBounded.image.height) <= 48)
   }
 
+  @Test("큰 탐색용 영상 포스터는 회전과 정밀 픽셀을 유지하고 디스크에는 작은 미리보기만 쓴다")
+  func largeInteractivePosterPersistence() async throws {
+    let folder = try makeFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let url = folder.appendingPathComponent("portrait.mov")
+    try await writeMovie(to: url, transform: CGAffineTransform(rotationAngle: .pi / 2))
+    let info = try url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+    let asset = ImageAsset(url: url, byteCount: info.fileSize.map(Int64.init), modificationDate: info.contentModificationDate)
+    let disk = ThumbnailDiskCache(directory: folder.appendingPathComponent("cache"))
+    let pipeline = ThumbnailPipeline(diskCache: disk)
+    let poster = try await pipeline.browsingThumbnail(for: asset, maxPixelSize: 768)
+    #expect(poster.width == 64 && poster.height == 96)
+    let exact = try await pipeline.thumbnail(for: asset, maxPixelSize: 768)
+    #expect(poster === exact)
+    let compact = ThumbnailCacheKey(asset: asset, pixelSize: 256, isBrowsingPreview: true)
+    #expect(await disk.containsPreview(for: compact))
+    #expect(await !disk.contains(for: ThumbnailCacheKey(asset: asset, pixelSize: 768)))
+  }
+
   @Test("첫 프레임이 0초·1초 탐색 범위보다 늦게 시작하는 영상도 poster를 만든다",
     arguments: [0.05, 2.5])
   func movieWithNoFrameAtExactZero(firstTimestamp: Double) async throws {

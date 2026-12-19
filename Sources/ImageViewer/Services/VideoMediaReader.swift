@@ -25,6 +25,20 @@ enum VideoMediaReader {
     let asset = NativeVideoAsset.make(url: url)
     let sourceSize = try await videoSize(of: asset, url: url)
     try Task.checkCancellation()
+    let image = try await posterImage(asset: asset, url: url, maxPixelSize: maxPixelSize)
+    return RenderedFrame(image: image, frameIndex: 0, frameCount: 1,
+      duration: nil, sourcePixelSize: sourceSize)
+  }
+
+  /// Thumbnails consume only the transformed pixels. Let the generator
+  /// load the track once instead of waiting for the full metadata probe.
+  static func posterThumbnail(for url: URL, maxPixelSize: Int) async throws -> CGImage {
+    try Task.checkCancellation()
+    guard MediaFormatRegistry.isVideo(url) else { throw ImagePipelineError.unsupported(url) }
+    return try await posterImage(asset: NativeVideoAsset.make(url: url), url: url, maxPixelSize: maxPixelSize)
+  }
+
+  private static func posterImage(asset: AVURLAsset, url: URL, maxPixelSize: Int) async throws -> CGImage {
     let limit = min(4096, max(1, maxPixelSize))
     let request = VideoPosterRequest(asset: asset, maxPixelSize: limit)
     let poster = try await request.value()
@@ -32,8 +46,7 @@ enum VideoMediaReader {
     guard let bounded = ThumbnailBitmapDecoder.rasterized(poster.image, maxPixelSize: limit) else {
       throw ImagePipelineError.decodingFailed(url)
     }
-    return RenderedFrame(image: bounded.image, frameIndex: 0, frameCount: 1,
-      duration: nil, sourcePixelSize: sourceSize)
+    return bounded.image
   }
 
   private static func videoSize(of asset: AVURLAsset, url: URL) async throws -> CGSize {

@@ -159,7 +159,7 @@ struct AIUpscalingSheet: View {
       Button(L10n.text("aiPreview.fit")) { fitsWindow = true }
         .tint(fitsWindow ? .accentColor : nil)
       Button(L10n.text("aiPreview.actual")) { setZoom(1) }
-        .help(L10n.text("aiPreview.actualHelp"))
+        .viewerHelp(L10n.text("aiPreview.actualHelp"))
     }.fixedSize()
   }
 
@@ -167,7 +167,7 @@ struct AIUpscalingSheet: View {
     HStack(spacing: 10) {
       Button { setZoom(zoom / 1.25) } label: { Image(systemName: "minus.magnifyingglass") }
         .accessibilityLabel(L10n.text("aiPreview.zoomOut"))
-        .help(L10n.text("aiPreview.zoomOut"))
+        .viewerHelp(L10n.text("aiPreview.zoomOut"))
         .disabled(zoom <= 0.01)
       Text(Double(zoom).formatted(.percent.precision(.fractionLength(zoom < 0.1 ? 1 : 0))))
         .font(ViewerUIMetrics.font(.callout).monospacedDigit())
@@ -176,7 +176,7 @@ struct AIUpscalingSheet: View {
         .accessibilityValue(Double(zoom).formatted(.percent))
       Button { setZoom(zoom * 1.25) } label: { Image(systemName: "plus.magnifyingglass") }
         .accessibilityLabel(L10n.text("aiPreview.zoomIn"))
-        .help(L10n.text("aiPreview.zoomIn"))
+        .viewerHelp(L10n.text("aiPreview.zoomIn"))
         .disabled(zoom >= 8)
     }.fixedSize()
   }

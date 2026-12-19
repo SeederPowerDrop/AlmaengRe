@@ -35,9 +35,10 @@ final class RecentPhotoStore: ObservableObject {
     let task: Task<Void, Never>
   }
   private var bookmarkTasks: [String: BookmarkWork] = [:]
+  private var pageSave: Task<Void, Never>?
   private var lastPageVisit: ContinuousClock.Instant?
 
-  /// History itself is saved immediately. Only the optional bookmark and
+  /// History is updated immediately. Only the optional bookmark and
   /// preview work waits until the most recent multi-photo page settles.
   func waitForPagePause(_ delay: Duration) async throws {
     guard delay > .zero else { return }
@@ -81,39 +82,66 @@ final class RecentPhotoStore: ObservableObject {
     pruneBookmarkTasks()
   }
 
+  // Scanned children already have the exact parent URL saved when the
+  // folder opened. Standardizing it for every frame can stat the volume on
+  // the main thread. Keep canonical lookup for aliases and legacy locations.
+  func collectionIndex(for asset: ImageAsset) -> Int? {
+    let url = asset.archiveOrigin?.archiveURL ?? asset.url.deletingLastPathComponent()
+    let id = url.absoluteString
+    if let index = folders.firstIndex(where: { $0.id == id }) { return index }
+    let canonicalID = url.standardizedFileURL.absoluteString
+    return folders.firstIndex { $0.id == canonicalID }
+  }
+
   func record(_ asset: ImageAsset, at date: Date = Date(), deferringFileAccess: Bool = false,
-    enrichmentDelay: Duration = .zero) {
-    guard !asset.isPlaybackMedia, !MediaFormatRegistry.isPlaybackMedia(URL(fileURLWithPath: asset.filename, isDirectory: false)),
+    enrichmentDelay: Duration = .zero, coalescingPageSave: Bool = false) {
+    let ext = asset.fileExtension
+    guard !asset.isPlaybackMedia, !MediaFormatRegistry.videoExtensions.contains(ext),
+      !MediaFormatRegistry.audioExtensions.contains(ext),
       (asset.archiveOrigin?.archiveURL ?? asset.url).isFileURL else { return }
     if deferringFileAccess && enrichmentDelay > .zero { lastPageVisit = .now }
     let id = asset.sessionID
-    let previous = items.first { $0.id == id }
-    let thumbnail = previous.flatMap { $0.hasSameVersion(as: asset) ? $0.thumbnailData : nil }
-    let collectionURL = (asset.archiveOrigin?.archiveURL ?? asset.url.deletingLastPathComponent())
-      .standardizedFileURL
-    let existingIndex = folders.firstIndex { $0.id == collectionURL.absoluteString }
+    let existingIndex = collectionIndex(for: asset)
     let existing = existingIndex.map { folders[$0] }
+    let previous = existing?.photos.first {
+      $0.id == id && $0.modificationDate == asset.modificationDate && $0.byteCount == asset.byteCount
+    }
     let location: SessionLocation?
     if deferringFileAccess {
-      location = previous.flatMap { $0.hasSameVersion(as: asset) ? $0.location : nil }
+      location = previous?.location
         ?? SessionLocation(url: asset.archiveOrigin?.archiveURL ?? asset.url, bookmark: nil)
     } else { location = nil }
-    let photo = RecentPhoto(asset: asset, lastViewed: date, thumbnailData: thumbnail,
+    let photo = RecentPhoto(asset: asset, lastViewed: date, thumbnailData: previous?.thumbnailData,
       location: location, collectionLocation: existing?.location)
     let photos = Array(Self.sortedPhotos([photo] + (existing?.photos ?? []).filter { $0.id != photo.id })
       .prefix(Self.maximumPhotosPerFolder))
-    let folder = RecentFolder(location: existing?.location ?? SessionLocation(url: collectionURL),
-      lastOpened: existing?.lastOpened ?? date, isArchive: asset.archiveOrigin != nil, photos: photos)
     if let existingIndex {
       // A visible comparison pane or late display callback updates its photos,
       // but only an explicit collection open may change the home collection.
       var updated = folders
-      updated[existingIndex] = folder
+      updated[existingIndex].photos = photos
       folders = updated
     } else {
+      let collectionURL = (asset.archiveOrigin?.archiveURL ?? asset.url.deletingLastPathComponent())
+        .standardizedFileURL
+      let folder = RecentFolder(location: SessionLocation(url: collectionURL),
+        lastOpened: date, isArchive: asset.archiveOrigin != nil, photos: photos)
       folders = [folder] + folders.prefix(Self.maximumFolderCount - 1)
     }
-    persist()
+    if coalescingPageSave {
+      // Several tiles can present in one SwiftUI transaction. Keep every
+      // in-memory visit in order, but encode the bounded history only once.
+      if pageSave == nil {
+        pageSave = Task { @MainActor [weak self] in
+          // Different slots may arrive in separate display transactions.
+          // Bound the delay from the first visit, even while holding a key.
+          do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+          self?.flushPageSave()
+        }
+      }
+    } else {
+      persist()
+    }
     pruneBookmarkTasks()
     if deferringFileAccess, photo.location.bookmark == nil,
       folders.contains(where: { $0.photos.contains(where: { $0.id == photo.id }) }) {
@@ -217,6 +245,8 @@ final class RecentPhotoStore: ObservableObject {
   }
 
   func clear() {
+    pageSave?.cancel()
+    pageSave = nil
     for work in bookmarkTasks.values { work.task.cancel() }
     bookmarkTasks.removeAll()
     folders = []
@@ -224,7 +254,13 @@ final class RecentPhotoStore: ObservableObject {
     defaults.removeObject(forKey: Self.legacyDefaultsKey)
   }
 
+  func flushPageSave() {
+    if pageSave != nil { persist() }
+  }
+
   private func persist() {
+    pageSave?.cancel()
+    pageSave = nil
     guard !folders.isEmpty else {
       defaults.removeObject(forKey: Self.defaultsKey)
       return

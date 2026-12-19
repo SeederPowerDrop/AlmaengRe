@@ -89,7 +89,9 @@ def main():
             with log.open("w") as stream:
                 result = subprocess.run([
                     str(runner), "--test-bundle-path", str(test_bundle),
-                    "--testing-library", "swift-testing", "--filter",
+                    # SwiftUI rasterization on the main actor can starve the
+                    # asynchronous folder fixture in another suite.
+                    "--testing-library", "swift-testing", "--no-parallel", "--filter",
                     args.filter,
                     "-AppleLanguages", f"({language})",
                 ], cwd=root, env=env, stdout=stream, stderr=subprocess.STDOUT)

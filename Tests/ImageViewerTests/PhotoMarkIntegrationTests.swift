@@ -614,6 +614,35 @@ struct PhotoMarkIntegrationTests {
     #expect(store.photoMarks.marks(for: video) == Set(PhotoMarkSlot.allCases))
   }
 
+  @Test("폴더 크기와 분류별 장수가 달라도 열두 필터의 구성과 원래 순서를 유지한다",
+    arguments: [7, 13, 37, 137])
+  func unevenMarkGroups(count: Int) async throws {
+    let fixture = try Fixture()
+    let store = fixture.makeStore()
+    defer { cleanup(store, fixture: fixture) }
+    let folder = try fixture.makeFolder("Uneven", names: (0..<count).map { "image-\($0).png" })
+    await store.photoMarks.waitUntilReady()
+    store.open(urls: [folder])
+    try await ready(store)
+    let original = store.assets
+    try #require(original.count == count)
+    let slots = PhotoMarkSlot.allCases
+    for (i, slot) in slots.enumerated() {
+      let group = original.indices.filter { ($0 * 7 + 3) % slots.count == i }
+      if !group.isEmpty { store.photoMarks.set(slot, enabled: true, for: group.map { original[$0] }) }
+    }
+    try #require(await store.photoMarks.flushAsync())
+    for (i, slot) in slots.enumerated().reversed() {
+      store.photoMarkFilter = PhotoMarkFilter(slots: [slot])
+      try await ready(store)
+      let expected = original.indices.filter { ($0 * 7 + 3) % slots.count == i }
+      #expect(store.assets.map(\.url) == expected.map { original[$0].url })
+    }
+    store.photoMarkFilter = PhotoMarkFilter()
+    try await ready(store)
+    #expect(store.assets.map(\.url) == original.map(\.url))
+  }
+
   private func openPhotos(_ store: AppStore, fixture: Fixture) async throws {
     await store.photoMarks.waitUntilReady()
     try #require(store.photoMarks.isReady)

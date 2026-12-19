@@ -49,6 +49,8 @@ struct AppCommands: Commands {
     }
 
     CommandGroup(replacing: .help) {
+      Toggle(ViewerTip.toggle.text(), isOn: $store.showsViewerTips)
+      Divider()
       Button(L10n.text("기본 사용법")) {
         store.pauseSlideshow()
         openWindow(id: BasicUsageView.windowID)
@@ -291,12 +293,12 @@ struct AppCommands: Commands {
         }
         if !store.isMultiImageViewer {
           Button(ImageFitL10n.text("width.title")) { store.setScaleMode(.fitWidth) }
-            .help(ImageFitL10n.text("width.help"))
+            .help(store.showsViewerTips ? ImageFitL10n.text("width.help") : "")
           Button(ImageFitL10n.text("height.title")) { store.setScaleMode(.fitHeight) }
-            .help(ImageFitL10n.text("height.help"))
+            .help(store.showsViewerTips ? ImageFitL10n.text("height.help") : "")
         }
         Button(ImageFitL10n.text("center.title")) { store.centerImage() }
-          .help(ImageFitL10n.text("center.help"))
+          .help(store.showsViewerTips ? ImageFitL10n.text("center.help") : "")
         if !store.isMultiImageViewer {
           Button(
             L10n.format(

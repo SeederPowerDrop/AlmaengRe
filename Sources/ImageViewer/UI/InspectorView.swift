@@ -78,7 +78,7 @@ struct InspectorView: View {
       }
       .buttonStyle(.plain)
       .foregroundStyle(.secondary)
-      .help("패널 닫기")
+      .viewerHelp(L10n.text("패널 닫기"))
       .accessibilityLabel("패널 닫기")
     }
     .viewerPadding(.leading, 18)
@@ -115,7 +115,7 @@ struct InspectorView: View {
         }
         .buttonStyle(.borderless)
         .disabled(store.currentAsset == nil || store.currentAsset?.isPlaybackMedia == true || store.currentMetadata == nil)
-        .help("파일 및 내장 메타데이터 수정")
+        .viewerHelp(L10n.text("파일 및 내장 메타데이터 수정"))
         .accessibilityLabel("수정")
       }
     }
@@ -371,7 +371,7 @@ struct InspectorView: View {
         Button { store.flipHorizontally() } label: {
           Label("좌우 반전하기", systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right")
         }
-        .help("현재 보이는 사진의 왼쪽과 오른쪽을 뒤집습니다. 다시 누르면 원래대로 돌아옵니다.")
+        .viewerHelp(L10n.text("현재 보이는 사진의 왼쪽과 오른쪽을 뒤집습니다. 다시 누르면 원래대로 돌아옵니다."))
         Button { store.flipVertically() } label: {
           Label {
             Text("상하 반전하기")
@@ -380,7 +380,7 @@ struct InspectorView: View {
               .rotationEffect(.degrees(90))
           }
         }
-        .help("현재 보이는 사진의 위와 아래를 뒤집습니다. 다시 누르면 원래대로 돌아옵니다.")
+        .viewerHelp(L10n.text("현재 보이는 사진의 위와 아래를 뒤집습니다. 다시 누르면 원래대로 돌아옵니다."))
       }
     }
     .controlSize(.small)

@@ -21,7 +21,7 @@ struct VideoStudyControls: View {
           .monospacedDigit().viewerFrame(minWidth: 36, minHeight: 28)
       }
       .menuStyle(.borderlessButton).fixedSize()
-      .help(MotionMediaL10n.text("study.speed"))
+      .viewerHelp(MotionMediaL10n.text("study.speed"))
       .accessibilityLabel(MotionMediaL10n.text("study.speed"))
       .accessibilityValue(String(session.playbackRate))
       .accessibilityIdentifier("video.study.speed")
@@ -107,7 +107,7 @@ private struct VideoSubtitleSlotSettings: View {
         }
         .accessibilityIdentifier("video.subtitle.\(slot.id).open")
         Button { slot.remove() } label: { Image(systemName: "trash") }
-          .help(MotionMediaL10n.text("study.remove"))
+          .viewerHelp(MotionMediaL10n.text("study.remove"))
           .accessibilityLabel(MotionMediaL10n.text("study.remove"))
           .disabled(slot.sourceURL == nil && !slot.isLoading)
       }
@@ -139,7 +139,7 @@ private struct VideoSubtitleSlotSettings: View {
         Button { slot.offsetSeconds += 0.1 } label: { Image(systemName: "plus") }
           .accessibilityLabel(MotionMediaL10n.text("study.later"))
         Button { slot.offsetSeconds = 0 } label: { Image(systemName: "arrow.counterclockwise") }
-          .help(MotionMediaL10n.text("study.reset"))
+          .viewerHelp(MotionMediaL10n.text("study.reset"))
           .accessibilityLabel(MotionMediaL10n.text("study.reset"))
       }
       Text(MotionMediaL10n.text("study.syncHint")).font(ViewerUIMetrics.font(.caption)).foregroundStyle(.secondary)

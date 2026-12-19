@@ -887,6 +887,7 @@
 "startup.restoreWorkspace" = "Rouvrir le dossier précédent au démarrage";
 "update.complete" = "AlmaengRe a été mis à jour vers la version %@";
 "update.summary.1.6" = "Copiez ou déplacez des dossiers depuis l’arborescence, ou affichez-les dans le Finder. Vous pouvez aussi rouvrir le dossier précédent au démarrage.";
+"update.summary.1.6.1" = "La navigation entre les photos et les aperçus vidéo ont été améliorés. Activez ou désactivez les infobulles avec raccourcis clavier sur l’écran d’accueil ou dans les réglages.";
 
 "edited.save.title" = "Enregistrer l’image modifiée…";
 

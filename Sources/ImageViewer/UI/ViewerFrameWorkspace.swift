@@ -87,7 +87,7 @@ struct ViewerFrameWorkspace<Content: View>: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(Rectangle())
-      .help(FrameLayoutL10n.text("move.help"))
+      .viewerHelp(FrameLayoutL10n.text("move.help"))
       .accessibilityLabel(FrameLayoutL10n.format("move.accessibility", slot + 1))
       .accessibilityIdentifier("viewer.frame.move.\(slot)")
       .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named("viewerFrameWorkspace"))
@@ -134,7 +134,7 @@ struct ViewerFrameWorkspace<Content: View>: View {
       .contentShape(Rectangle())
       .frame(width: divider.rect.width, height: divider.rect.height)
       .position(x: divider.rect.midX, y: divider.rect.midY)
-      .help(FrameLayoutL10n.text(vertical ? "resize.columns" : "resize.rows"))
+      .viewerHelp(FrameLayoutL10n.text(vertical ? "resize.columns" : "resize.rows"))
       .accessibilityLabel(FrameLayoutL10n.text(vertical ? "resize.columns" : "resize.rows"))
       .accessibilityIdentifier("viewer.frame.divider.\(divider.id)")
       .accessibilityAdjustableAction { direction in

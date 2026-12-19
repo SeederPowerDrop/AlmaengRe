@@ -91,11 +91,20 @@ struct WatermarkWorkflowTests {
 
   @Test("워터마크 번역 키와 글꼴·위치·메타데이터 선택을 모든 언어에 제공한다")
   func localizations() throws {
-    let base = Bundle.module.resourceURL!
+    // Bundle.module here belongs to the test target (video fixtures). Read
+    // the app's tables and verify the same values through its runtime lookup.
+    let base = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+      .appendingPathComponent("Sources/ImageViewer/Resources")
     var expected: Set<String>?
     for locale in L10n.supportedLocalizations {
       let path = base.appendingPathComponent(locale + ".lproj/Watermark.strings")
-      let dictionary = try #require(NSDictionary(contentsOf: path) as? [String: String])
+      let data = try Data(contentsOf: path)
+      let dictionary = try #require(
+        PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String])
+      for (key, value) in dictionary {
+        #expect(L10n.text(key, localeIdentifier: locale, table: "Watermark") == value)
+      }
       let keys = Set(dictionary.keys)
       if let expected { #expect(keys == expected) } else { expected = keys }
       #expect(dictionary.values.allSatisfy { !$0.isEmpty })

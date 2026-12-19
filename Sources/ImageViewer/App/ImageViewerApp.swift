@@ -101,6 +101,7 @@ struct ImageViewerApp: App {
 
     Window("알맹Re 정보", id: AboutView.windowID) {
       AboutView()
+        .environment(\.viewerTipsEnabled, store.showsViewerTips)
         .font(ViewerUIMetrics.font(.body))
         .environment(\.locale, language.locale)
     }

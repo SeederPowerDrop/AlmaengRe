@@ -87,7 +87,7 @@ struct ComparisonFilmstrip: View {
     .buttonStyle(.plain)
     // 버튼만 잠가서 잠긴 칸의 목록도 스크롤하며 확인할 수 있습니다.
     .disabled(pane.isLocked || pane.isLoading)
-    .help(asset.filename)
+    .viewerHelp(asset.filename)
     .accessibilityLabel(Text(verbatim: "\(index + 1) / \(pane.assets.count) · \(asset.filename)"))
     .accessibilityAddTraits(isCurrent ? .isSelected : [])
   }

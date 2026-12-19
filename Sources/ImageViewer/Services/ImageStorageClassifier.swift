@@ -8,7 +8,7 @@ import IOKit.storage
 actor ImageStorageClassifier {
   private struct CachedVolume {
     let kind: ImageStorageKind
-    let largeDNGKind: ImageStorageKind
+    let denseSourceKind: ImageStorageKind
     let expires: Date
   }
 
@@ -16,7 +16,7 @@ actor ImageStorageClassifier {
   private let cacheLifetime: TimeInterval = 30
   private let maximumCachedVolumes = 32
 
-  func storageKind(for url: URL, visibleLargeDNG: Bool = false) -> ImageStorageKind {
+  func storageKind(for url: URL, visibleDenseSource: Bool = false) -> ImageStorageKind {
     guard url.isFileURL else { return .network }
     // A fresh URL avoids retaining a disconnected volume's cached metadata.
     let freshURL = URL(fileURLWithPath: url.path, isDirectory: false)
@@ -24,7 +24,7 @@ actor ImageStorageClassifier {
     else { return .unknown }
     let now = Date()
     if let cached = volumes[volumeURL], cached.expires > now {
-      return visibleLargeDNG ? cached.largeDNGKind : cached.kind
+      return visibleDenseSource ? cached.denseSourceKind : cached.kind
     }
 
     let keys: Set<URLResourceKey> = [
@@ -55,10 +55,14 @@ actor ImageStorageClassifier {
     {
       volumes.removeValue(forKey: oldest.key)
     }
-    let largeDNGKind = properties.visibleLargeDNGKind
-    volumes[volumeURL] = CachedVolume(kind: kind, largeDNGKind: largeDNGKind,
+    let denseSourceKind = properties.visibleLargeDNGKind
+    volumes[volumeURL] = CachedVolume(kind: kind, denseSourceKind: denseSourceKind,
       expires: now.addingTimeInterval(cacheLifetime))
-    return visibleLargeDNG ? largeDNGKind : kind
+    return visibleDenseSource ? denseSourceKind : kind
+  }
+
+  func invalidate(volume: URL) {
+    volumes.removeValue(forKey: URL(fileURLWithPath: volume.path, isDirectory: true))
   }
 
   private static func addDeviceProperties(
@@ -150,6 +154,9 @@ struct ImageStorageProperties {
   var storageKind: ImageStorageKind {
     if isLocal == false { return .network }
     // SD cards are solid-state too. Removability/protocol must take precedence.
+    // Rotational media in ejectable USB enclosures must not receive the
+    // adjacent-file advice used for flash media.
+    if isSolidState == false { return .unknown }
     if isRemovable == true
       || physicalInterconnect == kIOPropertyPhysicalInterconnectTypeSecureDigital
     { return .removable }

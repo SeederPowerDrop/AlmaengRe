@@ -159,6 +159,27 @@ struct ImageWorkSchedulerTests {
     #expect(await probe.starts.map(\.label) == [1])
   }
 
+  @Test("현재 페이지 보완은 사이드바보다 앞서며 새 탐색의 미리보기는 먼저 표시한다")
+  func densePagePriority() async throws {
+    let scheduler = ImageWorkScheduler<Int, Int>(maxConcurrentTasks: 1)
+    let probe = ControlledImageWork()
+    let blocker = request(0, scheduler: scheduler, probe: probe)
+    try await probe.waitForStarts(1)
+    let sidebar = request(1, scheduler: scheduler, probe: probe)
+    try await waitFor(scheduler, running: 1, queued: 1, waiters: 2)
+    let detail = request(2, priority: .viewerDetail, scheduler: scheduler, probe: probe)
+    try await waitFor(scheduler, running: 1, queued: 2, waiters: 3)
+    let preview = request(3, priority: .interactivePreview, scheduler: scheduler, probe: probe)
+    try await waitFor(scheduler, running: 1, queued: 3, waiters: 4)
+    for (index, task) in [blocker, preview, detail, sidebar].enumerated() {
+      try await probe.waitForStarts(index + 1)
+      let label = await probe.starts[index].label
+      await probe.release(label)
+      #expect(try await task.value == label)
+    }
+    #expect(await probe.starts.map(\.label) == [0, 3, 2, 1])
+  }
+
   @Test("빠른 탐색 미리보기는 대기 중인 정밀 이미지보다 먼저 처리한다")
   func prioritizesInteractivePreviewWithoutInterruptingActiveDecoder() async throws {
     let scheduler = ImageWorkScheduler<Int, Int>(maxConcurrentTasks: 1)

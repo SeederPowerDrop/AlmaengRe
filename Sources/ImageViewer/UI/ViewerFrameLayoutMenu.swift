@@ -47,7 +47,7 @@ struct ViewerFrameLayoutMenu: View {
     .menuStyle(.borderlessButton)
     .fixedSize()
     .disabled(count < 2)
-    .help(FrameLayoutL10n.text("title"))
+    .viewerHelp(FrameLayoutL10n.text("title"))
     .accessibilityLabel(FrameLayoutL10n.text("title"))
     .accessibilityValue(selectedLayoutTitle)
     .accessibilityIdentifier("viewer.frames.layout")

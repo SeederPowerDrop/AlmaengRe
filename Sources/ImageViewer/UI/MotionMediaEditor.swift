@@ -179,7 +179,7 @@ struct MotionMediaEditor: View {
         if asset.isVideo { playback.step(-1) }
         else { animationPlaying = false; frameIndex = max(0, frameIndex - 1) }
       } label: { Image(systemName: "backward.frame.fill") }
-      .help(MotionMediaL10n.text("frame.previous"))
+      .viewerHelp(MotionMediaL10n.text("frame.previous"))
       .accessibilityLabel(MotionMediaL10n.text("frame.previous"))
       .disabled(asset.isVideo ? !playback.canStepBackward : frameIndex == 0)
       Button {
@@ -187,13 +187,13 @@ struct MotionMediaEditor: View {
       } label: {
         Image(systemName: (asset.isVideo ? playback.isPlaying : animationPlaying) ? "pause.fill" : "play.fill")
       }
-      .help(MotionMediaL10n.text("playPause"))
+      .viewerHelp(MotionMediaL10n.text("playPause"))
       .accessibilityLabel(MotionMediaL10n.text("playPause"))
       Button {
         if asset.isVideo { playback.step(1) }
         else { animationPlaying = false; frameIndex = min((animation?.frameCount ?? 1) - 1, frameIndex + 1) }
       } label: { Image(systemName: "forward.frame.fill") }
-      .help(MotionMediaL10n.text("frame.next"))
+      .viewerHelp(MotionMediaL10n.text("frame.next"))
       .accessibilityLabel(MotionMediaL10n.text("frame.next"))
       .disabled(asset.isVideo ? !playback.canStepForward : frameIndex >= (animation?.frameCount ?? 1) - 1)
       if asset.isVideo {

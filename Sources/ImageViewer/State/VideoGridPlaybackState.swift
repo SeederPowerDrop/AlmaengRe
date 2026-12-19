@@ -59,7 +59,9 @@ final class VideoGridPlaybackState: ObservableObject {
     let wasSingle = self.singleAutoplay != nil
     self.singleAutoplay = singleAutoplay
     visibleIDs = ids
-    selectedIDs.formIntersection(ids)
+    // Mutating an unchanged @Published Set still invalidates the canvas and
+    // every visible player. An idle hover page only needs new command targets.
+    if !selectedIDs.isSubset(of: ids) { selectedIDs.formIntersection(ids) }
     if let singleAutoplay {
       followsPages = false
       canEnablePageAutoplay = false
@@ -96,11 +98,11 @@ final class VideoGridPlaybackState: ObservableObject {
       generation = UUID()
       return
     }
-    canEnablePageAutoplay = false
-    playingIDs.formIntersection(ids)
+    if canEnablePageAutoplay { canEnablePageAutoplay = false }
+    if !playingIDs.isSubset(of: ids) { playingIDs.formIntersection(ids) }
     if let audioID, !playingIDs.contains(audioID) { self.audioID = nil }
     // A new page starts with lightweight hover previews, never hidden players.
-    if playingIDs.isEmpty { usesExplicitPlayback = false }
+    if playingIDs.isEmpty && usesExplicitPlayback { usesExplicitPlayback = false }
   }
 
   func toggleSelection(_ id: URL) {

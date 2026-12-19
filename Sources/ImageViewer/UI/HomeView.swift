@@ -103,23 +103,25 @@ struct HomeView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
 
-        VStack(alignment: .trailing, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
           Button { store.chooseItems() } label: {
             Label(strings.text("열기…"), systemImage: "folder.badge.plus")
-              .fixedSize(horizontal: true, vertical: false)
-              .viewerFrame(minWidth: 130)
+              .viewerFrame(minWidth: 150, maxWidth: .infinity)
           }
           .buttonStyle(ViewerActionButtonStyle(prominent: true))
           .accessibilityIdentifier("home.open")
+          .viewerTip(.open)
           .disabled(!store.canShowHome)
           if store.canResumeWorkspace {
             Button { Task { await store.resumeWorkspace() } } label: {
               Text(verbatim: strings.text("home.resume"))
-                .fixedSize(horizontal: true, vertical: false)
-                .viewerFrame(minWidth: 130)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .viewerFrame(minWidth: 150, maxWidth: .infinity)
             }
             .buttonStyle(ViewerActionButtonStyle())
             .accessibilityIdentifier("home.resume")
+            .viewerTip(.resume)
             .disabled(!store.canShowHome)
           }
           Toggle(isOn: $store.restoresWorkspaceOnLaunch) {
@@ -128,9 +130,18 @@ struct HomeView: View {
           }
           .toggleStyle(.checkbox)
           .font(ViewerUIMetrics.font(size: 12))
-          .viewerFrame(width: 230)
           .accessibilityIdentifier("home.restoreWorkspaceOnLaunch")
+          .viewerPadding(.top, 4)
+          Toggle(isOn: $store.showsViewerTips) {
+            Text(verbatim: ViewerTip.toggle.text(language: strings.languageIdentifier))
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          .toggleStyle(.checkbox)
+          .font(ViewerUIMetrics.font(size: 12))
+          .accessibilityIdentifier("home.hoverTips")
+          .viewerTip(.explanation)
         }
+        .fixedSize(horizontal: true, vertical: false)
       }
       Label(strings.text("이미지·영상·폴더를 여기에 놓으세요."), systemImage: "square.and.arrow.down")
         .font(ViewerUIMetrics.font(size: 12))
@@ -197,7 +208,7 @@ struct HomeView: View {
         Button(strings.text("home.clear")) { store.clearRecentPhotos() }
           .buttonStyle(ViewerToolButtonStyle())
           .fixedSize(horizontal: true, vertical: false)
-          .help(strings.text("home.clear.help"))
+          .viewerHelp(strings.text("home.clear.help"))
           .accessibilityIdentifier("home.clear")
       }
     }
@@ -256,7 +267,7 @@ private struct RecentFolderCard: View {
             .font(ViewerUIMetrics.font(size: 11))
             .foregroundStyle(.secondary)
             .lineLimit(1).truncationMode(.middle)
-            .help(folder.location.url.path)
+            .viewerHelp(folder.location.url.path)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         VStack(alignment: .trailing, spacing: 5) {
@@ -364,7 +375,7 @@ private struct RecentPhotoCard: View {
       }
       .buttonStyle(.plain)
       .viewerPadding(6)
-      .help(strings.format("home.remove.label", photo.filename))
+      .viewerHelp(strings.format("home.remove.label", photo.filename))
       .accessibilityLabel(strings.format("home.remove.label", photo.filename))
       .accessibilityIdentifier("home.recent.remove.\(photo.id)")
     }

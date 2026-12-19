@@ -4,6 +4,7 @@ import SwiftUI
 
 /// MapKit clusters metadata for the whole folder; only visible cards request small thumbnails.
 struct NativePhotoMapView: NSViewRepresentable {
+  @Environment(\.viewerTipsEnabled) private var tipsEnabled
   let assets: [ImageAsset]
   let thumbnailPipeline: ThumbnailPipeline
   let viewportState: PhotoMapViewportState
@@ -59,6 +60,10 @@ struct NativePhotoMapView: NSViewRepresentable {
     coordinator.onSelectArea = onSelectArea
     coordinator.onPickAssets = onPickAssets
     coordinator.thumbnailPipeline = thumbnailPipeline
+    if surface.tipsEnabled != tipsEnabled {
+      surface.tipsEnabled = tipsEnabled
+      for view in coordinator.thumbnailViews.allObjects { view.tipsEnabled = tipsEnabled }
+    }
     surface.drawing.mode = drawingMode
     surface.isEditingEnabled = !isLoading && drawingMode == .move
 
@@ -203,6 +208,7 @@ struct NativePhotoMapView: NSViewRepresentable {
         guard let annotation = view?.annotation else { return }
         mapView?.selectAnnotation(annotation, animated: false)
       }
+      view.tipsEnabled = surface?.tipsEnabled ?? true
       thumbnailViews.add(view)
       style(view, annotation: annotation)
       return view
@@ -314,6 +320,12 @@ final class PhotoMapAnnotation: NSObject, MKAnnotation {
   private(set) var activeAreaIndex: Int?
   private var areas: [GeographicSelection] = []
   private var displayedAreas: [GeographicSelection] = []
+  var tipsEnabled = true {
+    didSet {
+      guard tipsEnabled != oldValue else { return }
+      for handle in moveHandles + [resizeHandle] { handle.tipsEnabled = tipsEnabled }
+    }
+  }
   private var moveHandles: [PhotoMapAreaHandle] = []
   private let resizeHandle = PhotoMapAreaHandle()
   private var edit: AreaEdit?
@@ -414,6 +426,7 @@ final class PhotoMapAnnotation: NSObject, MKAnnotation {
   }
 
   private func wire(_ handle: PhotoMapAreaHandle) {
+    handle.tipsEnabled = tipsEnabled
     handle.onPress = { [weak self, weak handle] in
       guard let handle else { return }
       self?.onSelectArea?(handle.areaIndex)
@@ -587,13 +600,17 @@ final class PhotoMapAnnotation: NSObject, MKAnnotation {
   override func cancelOperation(_ sender: Any?) { onCancel?() }
   override func accessibilityPerformPress() -> Bool { onPress?(); return true }
 
+  var tipsEnabled = true {
+    didSet { if tipsEnabled != oldValue { updateAccessibility() } }
+  }
+
   private func updateAccessibility() {
     setAccessibilityLabel(isResize ? MapSelectionL10n.text("영역 크기 조절")
       : MapSelectionL10n.format("영역 %lld 이동", Int64(areaIndex + 1)))
     let help = MapSelectionL10n.text(isResize ? "드래그해 영역 크기를 조절하세요."
       : "번호 손잡이를 드래그해 영역을 옮기세요.")
     setAccessibilityHelp(help)
-    toolTip = help
+    toolTip = tipsEnabled ? help : nil
   }
 
   override func draw(_ dirtyRect: NSRect) {

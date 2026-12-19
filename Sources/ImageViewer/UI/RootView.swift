@@ -21,147 +21,8 @@ struct RootView: View {
   }
 
   var body: some View {
-    ZStack {
-      ViewerTheme.chrome.ignoresSafeArea()
-
-      if store.showsHome {
-        HomeView(store: store)
-      } else {
-        // The window supplies the viewport (including its minimum size).
-        // Keep page-dependent controls out of AppKit's repeated min/max size
-        // probes. The overlay still receives the actual size on every resize.
-        Color.clear.overlay { libraryWorkspace }
-      }
-
-      if store.isLoading || (store.showsHome && store.isRestoringSession) {
-        VStack(spacing: 10) {
-          ProgressView()
-            .controlSize(.large)
-          Text("폴더 읽는 중…")
-            .font(ViewerUIMetrics.font(.caption))
-        }
-        .viewerPadding(22)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
-      }
-    }
-    .contentShape(Rectangle())
-    .overlay {
-      if isFileDropTargeted {
-        ZStack {
-          RoundedRectangle(cornerRadius: 16)
-            .fill(ViewerTheme.accent.opacity(0.08))
-          RoundedRectangle(cornerRadius: 16)
-            .strokeBorder(ViewerTheme.accent, style: StrokeStyle(lineWidth: 3, dash: [10, 6]))
-          Label(L10n.text("이미지·영상·폴더를 여기에 놓으세요."), systemImage: "arrow.down.doc")
-            .font(ViewerUIMetrics.font(size: 17, weight: .semibold))
-            .viewerPadding(.horizontal, 24).viewerPadding(.vertical, 18)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-        }
-        .viewerPadding(10)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-      }
-    }
-    .toolbar(store.isFocusMode && !store.showsHome ? .hidden : .visible, for: .windowToolbar)
-    .toolbar {
-      ToolbarItem(placement: .navigation) {
-        Button { store.showHome() } label: {
-          Image(systemName: "house")
-        }
-        .buttonStyle(ViewerToolButtonStyle(isSelected: store.showsHome))
-        .help(L10n.text("home.show"))
-        .accessibilityLabel(L10n.text("home.show"))
-        .disabled(!store.canShowHome)
-      }
-      if !store.showsHome {
-        ToolbarItem(placement: .navigation) {
-          Button { store.showsFolderTree.toggle() } label: {
-            Label("폴더 트리", systemImage: "list.bullet.indent")
-              .foregroundStyle(store.showsFolderTree ? ViewerTheme.accent : Color.primary)
-          }
-          .labelStyle(.titleAndIcon)
-          .buttonStyle(ViewerToolButtonStyle(isSelected: store.showsFolderTree))
-          .help("폴더를 펼쳐 다른 폴더로 이동합니다.")
-          .accessibilityValue(L10n.text(store.showsFolderTree ? "선택됨" : "선택 안 됨"))
-        }
-      }
-      ToolbarItem(placement: .navigation) {
-        Button { store.chooseItems() } label: {
-          Label("열기…", systemImage: "folder")
-        }
-        .labelStyle(.titleAndIcon)
-        .buttonStyle(ViewerToolButtonStyle())
-        .help(MotionMediaL10n.text("open.message"))
-      }
-
-      if !store.showsHome {
-        ToolbarItem(placement: .principal) {
-          Picker("보기", selection: $store.presentationMode) {
-            ForEach(PresentationMode.allCases) { mode in
-              Text(mode.title).tag(mode)
-                .help(mode == .folderComparison
-                  ? L10n.text("이미지 두 장을 좌우·상하로 비교합니다.") : mode.title)
-            }
-          }
-          .pickerStyle(.segmented)
-          // 언어마다 다른 이름 길이를 반영해 모드 이름이 고정 폭 안에서 잘리지 않게 합니다.
-          .fixedSize(horizontal: true, vertical: false)
-          .frame(minWidth: 190)
-        }
-
-        ToolbarItemGroup(placement: .primaryAction) {
-
-          Button {
-            store.prefersHDR.toggle()
-          } label: {
-            Text(verbatim: store.prefersHDR ? "HDR ON" : "HDR OFF")
-              .font(ViewerUIMetrics.font(size: 11, weight: .semibold))
-              .foregroundStyle(store.prefersHDR ? ViewerTheme.accent : Color.secondary)
-              .viewerPadding(.horizontal, 4)
-          }
-          .accessibilityLabel("HDR 출력")
-          .accessibilityValue(Text(verbatim: store.prefersHDR ? "ON" : "OFF"))
-          .help(L10n.text(store.prefersHDR ? "HDR 출력 켜짐" : "HDR 출력 꺼짐"))
-
-          if store.presentationMode != .folderComparison {
-          FileTransferToolbarControls(store: store)
-
-          thumbnailPlacementMenu
-
-          Button {
-            store.pauseSlideshow()
-            store.showsAIUpscaling = true
-          } label: {
-            Label("AI 확대", systemImage: "sparkles")
-          }
-          .labelStyle(.titleAndIcon)
-          .disabled(store.currentAsset == nil || store.currentAsset?.isPlaybackMedia == true || store.isBatchBusy)
-          .help("AI로 2배 확대하고 사본으로 저장합니다.")
-
-          Button {
-            store.toggleInspector(.information)
-          } label: {
-            Label("이미지 정보", systemImage: "info.circle")
-              .foregroundStyle(store.inspectorPanel == .information ? ViewerTheme.accent : Color.primary)
-          }
-          .buttonStyle(ViewerToolButtonStyle(isSelected: store.inspectorPanel == .information))
-          .accessibilityLabel("이미지 정보")
-          .help("이미지 정보 (i)")
-
-          Button {
-            store.toggleInspector(.editing)
-          } label: {
-            Label("이미지 편집", systemImage: "slider.horizontal.3")
-              .foregroundStyle(store.inspectorPanel == .editing ? ViewerTheme.accent : Color.primary)
-          }
-          .buttonStyle(ViewerToolButtonStyle(isSelected: store.inspectorPanel == .editing))
-          .accessibilityLabel("이미지 편집")
-          .help("이미지 편집 (e)")
-
-          }
-        }
-      }
-    }
+    ViewerControlSurface(inputs: windowInputs) { windowContent }
+      .equatable()
     .alert(item: $store.alert) { alert in
       Alert(
         title: Text(alert.title),
@@ -235,6 +96,164 @@ struct RootView: View {
       store.purgeCaches(clearDisk: false)
     }
     .tint(ViewerTheme.accent)
+    .environment(\.viewerTipsEnabled, store.showsViewerTips)
+    .environment(\.viewerTipKeys, ViewerTipKeys(bindings: shortcuts.bindings,
+      marking: store.isPhotoMarking,
+      quickPreview: store.spaceQuickPreviewEnabled && !shortcuts.hasPlainSpaceBinding,
+      inMap: store.presentationMode == .map))
+  }
+
+  /// Children that display the selection, bitmaps, sidebar and mark controls
+  /// observe their own stores. Only rebuild the surrounding toolbar and panel
+  /// structure for values it consumes. Sheets and drop handlers stay live above.
+  private var windowInputs: ViewerWindowInputs? {
+    guard !store.showsHome, store.presentationMode == .viewer, !store.assets.isEmpty,
+      !store.isLoading, !store.isRestoringSession else { return nil }
+    return ViewerWindowInputs(store: ObjectIdentifier(store), shortcuts: ObjectIdentifier(shortcuts),
+      language: L10n.languageIdentifier, dropTarget: isFileDropTargeted,
+      focus: store.isFocusMode, tree: store.showsFolderTree, homeEnabled: store.canShowHome,
+      hdr: store.prefersHDR, placement: store.thumbnailPanelPlacement, inspector: store.inspectorPanel,
+      hasLibrary: !store.allAssets.isEmpty || store.currentFolderURL != nil,
+      folder: store.activeFolderName, count: store.assets.count, pageSize: store.imagesPerPage,
+      visibleCount: min(store.imagesPerPage, store.assets.count - store.pageStartIndex),
+      marking: store.isPhotoMarking, markFilter: store.photoMarkFilter.isActive,
+      mapFilter: store.libraryQuery.geographicSelection != nil)
+  }
+
+  private var windowContent: some View {
+    ZStack {
+      ViewerTheme.chrome.ignoresSafeArea()
+
+      if store.showsHome {
+        HomeView(store: store)
+      } else {
+        // The window supplies the viewport (including its minimum size).
+        // Keep page-dependent controls out of AppKit's repeated min/max size
+        // probes. The overlay still receives the actual size on every resize.
+        Color.clear.overlay { libraryWorkspace }
+      }
+
+      if store.isLoading || (store.showsHome && store.isRestoringSession) {
+        VStack(spacing: 10) {
+          ProgressView()
+            .controlSize(.large)
+          Text("폴더 읽는 중…")
+            .font(ViewerUIMetrics.font(.caption))
+        }
+        .viewerPadding(22)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+      }
+    }
+    .contentShape(Rectangle())
+    .overlay {
+      if isFileDropTargeted {
+        ZStack {
+          RoundedRectangle(cornerRadius: 16)
+            .fill(ViewerTheme.accent.opacity(0.08))
+          RoundedRectangle(cornerRadius: 16)
+            .strokeBorder(ViewerTheme.accent, style: StrokeStyle(lineWidth: 3, dash: [10, 6]))
+          Label(L10n.text("이미지·영상·폴더를 여기에 놓으세요."), systemImage: "arrow.down.doc")
+            .font(ViewerUIMetrics.font(size: 17, weight: .semibold))
+            .viewerPadding(.horizontal, 24).viewerPadding(.vertical, 18)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        }
+        .viewerPadding(10)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+      }
+    }
+    .toolbar(store.isFocusMode && !store.showsHome ? .hidden : .visible, for: .windowToolbar)
+    .toolbar {
+      ToolbarItem(placement: .navigation) {
+        Button { store.showHome() } label: {
+          Image(systemName: "house")
+        }
+        .buttonStyle(ViewerToolButtonStyle(isSelected: store.showsHome))
+        .viewerTip(.home)
+        .accessibilityLabel(L10n.text("home.show"))
+        .disabled(!store.canShowHome)
+      }
+      if !store.showsHome {
+        ToolbarItem(placement: .navigation) {
+          Button { store.showsFolderTree.toggle() } label: {
+            Label("폴더 트리", systemImage: "list.bullet.indent")
+              .foregroundStyle(store.showsFolderTree ? ViewerTheme.accent : Color.primary)
+          }
+          .labelStyle(.titleAndIcon)
+          .buttonStyle(ViewerToolButtonStyle(isSelected: store.showsFolderTree))
+          .viewerHelp(L10n.text("폴더를 펼쳐 다른 폴더로 이동합니다."))
+          .accessibilityValue(L10n.text(store.showsFolderTree ? "선택됨" : "선택 안 됨"))
+        }
+      }
+      ToolbarItem(placement: .navigation) {
+        Button { store.chooseItems() } label: {
+          Label("열기…", systemImage: "folder")
+        }
+        .labelStyle(.titleAndIcon)
+        .buttonStyle(ViewerToolButtonStyle())
+        .viewerTip(.open)
+      }
+
+      if !store.showsHome {
+        ToolbarItem(placement: .principal) {
+          Picker("보기", selection: $store.presentationMode) {
+            ForEach(PresentationMode.allCases) { mode in
+              Text(mode.title).tag(mode)
+                .viewerTip(mode == .folderComparison ? .compare :
+                  mode == .overview ? .overview : mode == .map ? .map : .viewer)
+            }
+          }
+          .pickerStyle(.segmented)
+          // 언어마다 다른 이름 길이를 반영해 모드 이름이 고정 폭 안에서 잘리지 않게 합니다.
+          .fixedSize(horizontal: true, vertical: false)
+          .frame(minWidth: 190)
+        }
+
+        ToolbarItemGroup(placement: .primaryAction) {
+
+          Button {
+            store.prefersHDR.toggle()
+          } label: {
+            Text(verbatim: store.prefersHDR ? "HDR ON" : "HDR OFF")
+              .font(ViewerUIMetrics.font(size: 11, weight: .semibold))
+              .foregroundStyle(store.prefersHDR ? ViewerTheme.accent : Color.secondary)
+              .viewerPadding(.horizontal, 4)
+          }
+          .accessibilityLabel("HDR 출력")
+          .accessibilityValue(Text(verbatim: store.prefersHDR ? "ON" : "OFF"))
+          .viewerTip(.hdr)
+
+          if store.presentationMode != .folderComparison {
+          FileTransferToolbarControls(store: store)
+
+          thumbnailPlacementMenu
+
+          ViewerUpscaleButton(store: store)
+
+          Button {
+            store.toggleInspector(.information)
+          } label: {
+            Label("이미지 정보", systemImage: "info.circle")
+              .foregroundStyle(store.inspectorPanel == .information ? ViewerTheme.accent : Color.primary)
+          }
+          .buttonStyle(ViewerToolButtonStyle(isSelected: store.inspectorPanel == .information))
+          .accessibilityLabel("이미지 정보")
+          .viewerTip(.info)
+
+          Button {
+            store.toggleInspector(.editing)
+          } label: {
+            Label("이미지 편집", systemImage: "slider.horizontal.3")
+              .foregroundStyle(store.inspectorPanel == .editing ? ViewerTheme.accent : Color.primary)
+          }
+          .buttonStyle(ViewerToolButtonStyle(isSelected: store.inspectorPanel == .editing))
+          .accessibilityLabel("이미지 편집")
+          .viewerTip(.edit)
+
+          }
+        }
+      }
+    }
   }
 
   private var libraryWorkspace: some View {
@@ -383,7 +402,7 @@ struct RootView: View {
         }
         .labelsHidden()
         .viewerFrame(width: 66)
-        .help("한 화면에 표시할 이미지 수")
+        .viewerTip(.count)
         if store.visibleAssets.count > 1 {
           ViewerFrameLayoutMenu(layout: store.frameLayout, count: store.visibleAssets.count)
         }
@@ -394,7 +413,7 @@ struct RootView: View {
       if store.presentationMode != .map {
         Button { store.toggleFocusMode() } label: { Image(systemName: "viewfinder") }
           .buttonStyle(ViewerToolButtonStyle())
-          .help("집중 모드")
+          .viewerTip(.focus)
       }
     }
     .viewerPadding(.horizontal, 16)
@@ -479,11 +498,72 @@ struct RootView: View {
         .labelStyle(.titleAndIcon)
     }
     .accessibilityLabel("썸네일 사이드바")
-    .help("폴더의 사진 목록을 표시할 위치를 선택하세요.")
+    .viewerHelp(L10n.text("폴더의 사진 목록을 표시할 위치를 선택하세요."))
   }
 
   private func showsThumbnailPanel(at placement: ThumbnailPanelPlacement) -> Bool {
     !store.isFocusMode && store.presentationMode != .map && store.thumbnailPanelPlacement == placement
       && !(placement == .left && store.showsFolderTree)
   }
+}
+
+// A change from a photo to a movie only disables this command. Keep the
+// surrounding workspace and both thumbnail panels out of that update.
+private struct ViewerUpscaleButton: View {
+  @ObservedObject var store: AppStore
+  private struct Inputs: Equatable {
+    let store: ObjectIdentifier
+    let language: String
+    let disabled: Bool
+  }
+
+  var body: some View {
+    let inputs = Inputs(store: ObjectIdentifier(store), language: L10n.languageIdentifier,
+      disabled: store.currentAsset?.isPlaybackMedia != false || store.isBatchBusy)
+    ViewerControlSurface(inputs: inputs) { button(disabled: inputs.disabled) }.equatable()
+  }
+
+  private func button(disabled: Bool) -> some View {
+    Button {
+      store.pauseSlideshow()
+      store.showsAIUpscaling = true
+    } label: {
+      Label("AI 확대", systemImage: "sparkles")
+    }
+    .labelStyle(.titleAndIcon)
+    .disabled(disabled)
+    .viewerHelp(L10n.text("AI로 2배 확대하고 사본으로 저장합니다."))
+  }
+}
+
+private struct ViewerWindowInputs: Equatable {
+  let store, shortcuts: ObjectIdentifier
+  let language: String
+  let dropTarget, focus, tree, homeEnabled, hdr: Bool
+  let placement: ThumbnailPanelPlacement
+  let inspector: InspectorPanel?
+  let hasLibrary: Bool
+  let folder: String
+  let count, pageSize, visibleCount: Int
+  let marking, markFilter, mapFilter: Bool
+}
+
+/// Compare immutable inputs, never the current values of two references to
+/// the same store. A nil snapshot requests ordinary view updates.
+struct ViewerControlSurface<Inputs: Equatable & Sendable, Content: View>: View, Equatable {
+  private let inputs: Inputs?
+  private let refresh: UUID?
+  private let content: () -> Content
+
+  init(inputs: Inputs?, content: @escaping () -> Content) {
+    self.inputs = inputs
+    self.refresh = inputs == nil ? UUID() : nil
+    self.content = content
+  }
+
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.refresh == rhs.refresh && lhs.inputs == rhs.inputs
+  }
+
+  var body: some View { content() }
 }

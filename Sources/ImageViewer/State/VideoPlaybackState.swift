@@ -114,12 +114,16 @@ final class VideoPlaybackState: ObservableObject {
   }
 
   func pause() {
+    pausePlayer()
+    synchronizeCurrentTime()
+  }
+
+  private func pausePlayer() {
     canRepeatAtEnd = false
     isRestartingRepeat = false
     playWhenSeekCompletes = false
     player.pause()
     if isPlaying { isPlaying = false }
-    synchronizeCurrentTime()
   }
 
   func seek(_ seconds: Double) {
@@ -187,7 +191,10 @@ final class VideoPlaybackState: ObservableObject {
     seekToken = UUID()
     hasReachedEnd = false
     if isSeeking { isSeeking = false }
-    pause()
+    // The item is leaving and its position is reset below. Asking AVPlayer
+    // for its clock here can block the main thread on the item's timebase.
+    // User pauses, scrubbing and fullscreen handoff still sample that clock.
+    pausePlayer()
     player.currentItem?.cancelPendingSeeks()
     player.replaceCurrentItem(with: nil)
     rateSubscription?.cancel()

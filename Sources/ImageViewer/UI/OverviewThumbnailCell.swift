@@ -78,7 +78,7 @@ struct OverviewThumbnailCell: View {
           .foregroundStyle(Color.primary.opacity(isSelected ? 1 : 0.85))
           .lineLimit(1)
           .truncationMode(.middle)
-          .help(isSelected ? BatchActionsL10n.text("drag.help") : asset.filename)
+          .viewerHelp(isSelected ? BatchActionsL10n.text("drag.help") : asset.filename)
           .background {
             ExternalFileDragRegion(store: store, asset: asset)
               .accessibilityHidden(true)

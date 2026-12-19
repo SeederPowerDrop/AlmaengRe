@@ -255,7 +255,7 @@ struct VideoViewerTile: View {
         Button { gridPlayback.toggleSelection(asset.id) } label: {
           Image(systemName: playbackSelectionSymbol)
         }
-        .help(MediaPlaybackL10n.text("grid.select"))
+        .viewerHelp(MediaPlaybackL10n.text("grid.select"))
         .accessibilityLabel(MediaPlaybackL10n.text("grid.select") + " " + asset.filename)
         .accessibilityIdentifier("video.select.\(asset.id.absoluteString)")
         .foregroundStyle(gridPlayback.selectedIDs.contains(asset.id) ? Color.accentColor : .white)
@@ -269,7 +269,7 @@ struct VideoViewerTile: View {
       .foregroundStyle(.white)
       .viewerFrame(minWidth: 60, idealWidth: 160, maxWidth: .infinity, alignment: .leading)
       .background { fileDragHeader }
-      .help(fileDragHelp)
+      .viewerHelp(fileDragHelp)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(asset.filename)
       if let photoMarkStore, photoMarkStore.isPhotoMarking {
@@ -283,12 +283,12 @@ struct VideoViewerTile: View {
         Button(action: openFullScreen) {
           Image(systemName: "arrow.up.left.and.arrow.down.right")
         }
-        .help(MotionMediaL10n.text("video.fullscreen"))
+        .viewerHelp(MotionMediaL10n.text("video.fullscreen"))
         .accessibilityLabel(MotionMediaL10n.text("video.fullscreen"))
         .disabled(!allowsPlayback)
         if allowsEditingTools {
           Button(action: onOpenTools) { Image(systemName: "film.stack") }
-            .help(MotionMediaL10n.text("editor.open"))
+            .viewerHelp(MotionMediaL10n.text("editor.open"))
             .accessibilityLabel(MotionMediaL10n.text("editor.open"))
             .disabled(!allowsPlayback)
         }
@@ -306,7 +306,7 @@ struct VideoViewerTile: View {
         .lineLimit(1).truncationMode(.middle)
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .background { fileDragHeader }
-        .help(fileDragHelp)
+        .viewerHelp(fileDragHelp)
       if !asset.isAudio || isMultiTile || photoMarkStore?.isPhotoMarking == true {
         Menu {
           if isMultiTile {
@@ -345,7 +345,7 @@ struct VideoViewerTile: View {
           Image(systemName: "ellipsis.circle").viewerFrame(width: 18, height: 28)
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .help(FrameLayoutL10n.text("video.more"))
+        .viewerHelp(FrameLayoutL10n.text("video.more"))
         .accessibilityLabel(FrameLayoutL10n.text("video.more"))
         .accessibilityIdentifier("video.header.more")
       }
@@ -376,7 +376,7 @@ struct VideoViewerTile: View {
         .viewerFrame(width: 16, height: 28)
     }
     .disabled(!allowsPlayback)
-    .help(MediaPlaybackL10n.text(gridPlayback.playingIDs.contains(asset.id) ? "grid.pause" : "grid.play"))
+    .viewerHelp(MediaPlaybackL10n.text(gridPlayback.playingIDs.contains(asset.id) ? "grid.pause" : "grid.play"))
     .accessibilityLabel(MediaPlaybackL10n.text(gridPlayback.playingIDs.contains(asset.id) ? "grid.pause" : "grid.play") + " " + asset.filename)
     .accessibilityIdentifier("video.play.\(asset.id.absoluteString)")
     .fixedSize()
@@ -430,7 +430,7 @@ struct VideoViewerTile: View {
     .foregroundStyle(.white.opacity(0.75))
     .viewerFrame(maxWidth: 360)
     .viewerPadding(16)
-    .help(reason)
+    .viewerHelp(reason)
     .accessibilityElement(children: .combine)
   }
 
@@ -475,7 +475,7 @@ private struct AudioPlaybackButton: View {
     }
     .buttonStyle(.borderedProminent)
     .disabled(!isEnabled)
-    .help(title)
+    .viewerHelp(title)
     .accessibilityLabel(title)
     .accessibilityIdentifier("audio.play")
   }
@@ -519,7 +519,7 @@ private struct VideoTileStudyActions: View {
       }
     }
     .menuStyle(.borderlessButton).fixedSize()
-    .help(MotionMediaL10n.text("study.speed"))
+    .viewerHelp(MotionMediaL10n.text("study.speed"))
     .accessibilityLabel(MotionMediaL10n.text("study.speed"))
     .accessibilityValue(String(session.playbackRate))
     .accessibilityIdentifier("video.study.speed")
@@ -613,7 +613,7 @@ private struct VideoTilePlayerSurface: View {
             .background(.black.opacity(0.7), in: Circle())
         }
         .buttonStyle(.plain)
-        .help(MotionMediaL10n.text(isSoundEnabled ? "video.preview.mute" : "video.preview.unmute"))
+        .viewerHelp(MotionMediaL10n.text(isSoundEnabled ? "video.preview.mute" : "video.preview.unmute"))
         .accessibilityLabel(MotionMediaL10n.text(isSoundEnabled ? "video.preview.mute" : "video.preview.unmute"))
         .accessibilityIdentifier("video.preview.sound")
         .disabled(!isInteractive || playback.document?.hasAudio != true)

@@ -1,4 +1,5 @@
 import Combine
+import Darwin
 import Foundation
 
 enum VideoSubtitleSlotID: String, CaseIterable, Sendable {
@@ -472,15 +473,35 @@ enum VideoSubtitleSidecars {
     let directory = videoURL.deletingLastPathComponent()
     let hasAccess = directory.startAccessingSecurityScopedResource()
     defer { if hasAccess { directory.stopAccessingSecurityScopedResource() } }
-    let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
-    let contents = try FileManager.default.contentsOfDirectory(at: directory,
-      includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants])
+    // URL enumeration with skipsHiddenFiles can fetch attributes for every
+    // photo on ExFAT before the first cancellation check. Stream names and
+    // inspect visibility/type only for matching subtitle candidates.
+    guard let stream = directory.withUnsafeFileSystemRepresentation({ path in
+      path.flatMap { opendir($0) }
+    }) else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    defer { closedir(stream) }
+    let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .isHiddenKey]
     var result: [URL] = []
-    for url in contents {
+    while true {
       try Task.checkCancellation()
+      errno = 0
+      guard let entry = readdir(stream) else {
+        if errno == EINTR { continue }
+        if errno != 0 { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        break
+      }
+      let length = Int(entry.pointee.d_namlen)
+      guard length > 4, entry.pointee.d_name.0 != 46 else { continue }
+      let name = withUnsafeBytes(of: &entry.pointee.d_name) { buffer in
+        FileManager.default.string(withFileSystemRepresentation:
+          buffer.baseAddress!.assumingMemoryBound(to: CChar.self), length: length)
+      }
+      guard let dot = name.lastIndex(of: "."),
+        extensions.contains(name[name.index(after: dot)...].lowercased()) else { continue }
+      let url = directory.appendingPathComponent(name, isDirectory: false)
       guard matches(url, videoURL: videoURL) else { continue }
       let values = try url.resourceValues(forKeys: keys)
-      guard values.isRegularFile == true, values.isSymbolicLink != true else { continue }
+      guard values.isRegularFile == true, values.isSymbolicLink != true, values.isHidden != true else { continue }
       result.append(url)
     }
     return result.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }

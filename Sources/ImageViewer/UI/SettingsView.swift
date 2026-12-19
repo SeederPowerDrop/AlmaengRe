@@ -35,6 +35,7 @@ struct SettingsView: View {
     .viewerPadding(18)
     .background(ViewerTheme.chromeGradient)
     .tint(ViewerTheme.accent)
+    .environment(\.viewerTipsEnabled, store.showsViewerTips)
     .environment(\.layoutDirection,
       language.languageIdentifier == "ar" ? .rightToLeft : .leftToRight)
     .alert(
@@ -74,6 +75,9 @@ struct SettingsView: View {
       }
 
       Section("화면") {
+        Toggle(ViewerTip.toggle.text(), isOn: $store.showsViewerTips)
+          .accessibilityIdentifier("settings.hoverTips")
+          .viewerTip(.explanation)
         Picker(L10n.text("appearance.title"), selection: $appearance.mode) {
           ForEach(AppAppearance.allCases) { mode in
             Label(mode.title, systemImage: mode.systemImage).tag(mode)
@@ -230,7 +234,7 @@ struct SettingsView: View {
           .font(ViewerUIMetrics.font(.title3).weight(.semibold))
         Spacer()
         Button("기본값 복원") { shortcuts.reset() }
-          .help(ShortcutHelpL10n.text("reset.help"))
+          .viewerHelp(ShortcutHelpL10n.text("reset.help"))
       }
 
       HStack(alignment: .top, spacing: 12) {
@@ -244,7 +248,7 @@ struct SettingsView: View {
         } label: {
           Label(PhotoMarkL10n.text("labels.settingsLink"), systemImage: "tag")
         }
-        .help(PhotoMarkL10n.text("labels.editHelp"))
+        .viewerHelp(PhotoMarkL10n.text("labels.editHelp"))
       }
 
       GeometryReader { geometry in
@@ -305,7 +309,7 @@ struct SettingsView: View {
             Image(systemName: "arrow.clockwise")
           }
           .accessibilityLabel("상태 새로고침")
-          .help("상태 새로고침")
+          .viewerHelp(L10n.text("상태 새로고침"))
         }
         HStack {
           Button("모두 선택") { associations.selectAll() }
@@ -416,7 +420,7 @@ private struct ShortcutRow: View {
         .lineLimit(1)
         .truncationMode(.tail)
         .viewerFrame(width: titleColumnWidth, alignment: .leading)
-        .help(actionHelp)
+        .viewerHelp(actionHelp)
         .accessibilityLabel(action.title)
         .accessibilityHint(action.helpDescription)
 
@@ -428,7 +432,7 @@ private struct ShortcutRow: View {
       .labelsHidden()
       .viewerFrame(width: 90)
       .accessibilityLabel(action.title)
-      .help(ShortcutHelpL10n.format("key.helpFormat", action.title) + "\n\n" + actionHelp)
+      .viewerHelp(ShortcutHelpL10n.format("key.helpFormat", action.title) + "\n" + action.helpDescription)
 
       modifierToggle("⌃", name: "Control", modifier: .control, helpKey: "modifiers.control")
       modifierToggle("⌥", name: "Option", modifier: .option, helpKey: "modifiers.option")
@@ -437,7 +441,7 @@ private struct ShortcutRow: View {
 
       Image(systemName: hasConflict ? "exclamationmark.circle.fill" : "checkmark.circle")
         .foregroundStyle(hasConflict ? .red : .secondary)
-        .help(
+        .viewerHelp(
           ShortcutHelpL10n.format(hasConflict ? "conflict.helpFormat" : "available.helpFormat",
             shortcuts.binding(for: action).displayText)
         )
@@ -448,7 +452,7 @@ private struct ShortcutRow: View {
   }
 
   private var actionHelp: String {
-    action.helpDescription + "\n\n" + shortcuts.binding(for: action).displayText
+    action.helpDescription + "\n" + shortcuts.binding(for: action).displayText
   }
 
   private var keyBinding: Binding<String> {
@@ -475,7 +479,7 @@ private struct ShortcutRow: View {
     .controlSize(.small)
     .viewerFrame(width: 34)
     .accessibilityLabel("\(action.title) · \(name) (\(label))")
-    .help(ShortcutHelpL10n.text(helpKey))
+    .viewerHelp(ShortcutHelpL10n.text(helpKey))
   }
 }
 

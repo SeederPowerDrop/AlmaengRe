@@ -18,7 +18,7 @@ struct TrashConfirmationSheet: View {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 6) {
           ForEach(request.assets) { asset in
-            Text(asset.filename).lineLimit(1).truncationMode(.middle).help(asset.filename)
+            Text(asset.filename).lineLimit(1).truncationMode(.middle).viewerHelp(asset.filename)
               .frame(maxWidth: .infinity, alignment: .leading)
           }
         }

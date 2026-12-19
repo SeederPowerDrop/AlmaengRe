@@ -887,6 +887,7 @@
 "startup.restoreWorkspace" = "Reopen Previous Folder on Startup";
 "update.complete" = "Updated to AlmaengRe %@";
 "update.summary.1.6" = "Copy, move, or reveal folders in Finder from the folder tree, and choose to reopen your previous folder at startup.";
+"update.summary.1.6.1" = "Photo browsing and video previews have been improved. Turn tooltips with keyboard shortcuts on or off on the home screen or in Settings.";
 
 "edited.save.title" = "Save Edited Image…";
 

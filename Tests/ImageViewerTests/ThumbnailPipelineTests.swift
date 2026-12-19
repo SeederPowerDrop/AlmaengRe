@@ -7,6 +7,26 @@ import Testing
 
 @Suite("썸네일 메모리 예산과 취소")
 struct ThumbnailPipelineTests {
+  @Test("영상의 작은 디스크 포스터는 첫 표시만 채우고 정밀 요청이나 교체 파일로 승격되지 않는다")
+  func moviePosterDiskPreview() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let disk = ThumbnailDiskCache(directory: directory)
+    let asset = ImageAsset(url: directory.appendingPathComponent("missing.mp4"), byteCount: 812,
+      modificationDate: .distantPast)
+    let compact = ThumbnailCacheKey(asset: asset, pixelSize: 128)
+    try await disk.store(image(side: 128), for: compact)
+    let pipeline = ThumbnailPipeline(diskCache: disk)
+    let poster = try await pipeline.browsingThumbnail(for: asset, maxPixelSize: 640)
+    #expect(poster.width == 128)
+    #expect(await !disk.contains(for: ThumbnailCacheKey(asset: asset, pixelSize: 640)))
+    let replacement = ImageAsset(url: asset.url, byteCount: 813, modificationDate: .distantPast)
+    #expect(await pipeline.cachedPreview(for: replacement, maxPixelSize: 640) == nil)
+    await #expect(throws: (any Error).self) {
+      _ = try await pipeline.thumbnail(for: asset, maxPixelSize: 640)
+    }
+  }
+
   @Test("외장 볼륨의 경로 표준화가 기존 세션·캐시 키와 일치한다",
     arguments: ["plain.jpg", "한 글%#+.dng", "sub/../photo.jpg", "./photo.jpg"])
   func mountedFileKeys(name: String) {

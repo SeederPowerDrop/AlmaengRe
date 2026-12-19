@@ -5,7 +5,25 @@ struct BatchActionsMenu: View {
   @ObservedObject var store: AppStore
   var compact = false
 
+  // The sidebar menu's actions read the live selection when invoked.
+  // Paging through photos usually changes none of the controls' eligibility.
+  private struct ViewerInputs: Equatable {
+    let store: ObjectIdentifier
+    let language: String
+    let count: Int
+    let busy, empty, available, marking, readOnly, export: Bool
+  }
+
   var body: some View {
+    let inputs = compact && store.presentationMode == .viewer ? ViewerInputs(
+      store: ObjectIdentifier(store), language: L10n.languageIdentifier, count: store.selectedURLs.count,
+      busy: store.isBatchBusy, empty: store.assets.isEmpty, available: store.canStartBatchOperation,
+      marking: store.canTogglePhotoMarking, readOnly: store.selectedAssets.contains(where: \.isReadOnly),
+      export: store.canExportBatchImages()) : nil
+    ViewerControlSurface(inputs: inputs) { menu }.equatable()
+  }
+
+  private var menu: some View {
     Menu {
       if store.presentationMode == .overview {
         SelectionViewingMenuItems(store: store)
@@ -65,7 +83,7 @@ struct BatchActionsMenu: View {
     .fixedSize()
     .accessibilityLabel(L10n.text("선택한 사진 작업"))
     .accessibilityValue(L10n.format("%d개 선택", store.selectedURLs.count))
-    .help(store.presentationMode == .overview
+    .viewerHelp(store.presentationMode == .overview
       ? BatchActionsL10n.text("selection.overviewHelp")
       : L10n.text("⌘ 클릭으로 추가 선택, ⇧ 클릭으로 범위 선택"))
   }
@@ -90,6 +108,16 @@ struct BatchQuickActionsView: View {
       case .export: "photo.on.rectangle.angled"
       case .watermark: "signature"
       case .share: "square.and.arrow.up"
+      }
+    }
+
+    var helpText: String {
+      switch self {
+      case .rename: ViewerTip.rename.text()
+      case .export: ViewerTip.export.text()
+      case .watermark: ViewerTip.watermark.text()
+      case .share: ViewerTip.share.text()
+      default: title
       }
     }
 
@@ -139,7 +167,7 @@ struct BatchQuickActionsView: View {
     .menuStyle(.borderlessButton)
     .fixedSize()
     .disabled(!store.canPerformFileOperation(.copy))
-    .help(FileOperationsL10n.text("menu.title"))
+    .viewerHelp(FileOperationsL10n.text("menu.title"))
     .accessibilityLabel(FileOperationsL10n.text("menu.title"))
     .accessibilityIdentifier("batch.quick.files")
   }
@@ -168,7 +196,7 @@ struct BatchQuickActionsView: View {
       .viewerFrame(height: 28)
     }
     .disabled(isDisabled(action))
-    .help(action.title)
+    .viewerHelp(action.helpText)
     .accessibilityLabel(action.title)
     .accessibilityIdentifier("batch.quick.\(action.rawValue)")
   }

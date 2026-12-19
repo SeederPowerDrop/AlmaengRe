@@ -53,7 +53,7 @@ struct ComparisonPhotoMarkControls: View {
       }
       .foregroundStyle(pane.photoMarkFilter.isActive ? ViewerTheme.accent : Color.primary)
     }
-    .help(PhotoMarkL10n.text("comparison.filter"))
+    .viewerHelp(PhotoMarkL10n.text("comparison.filter"))
     .accessibilityLabel(PhotoMarkL10n.format("comparison.titleFormat", side == .first ? "A" : "B"))
     .accessibilityValue(title)
     .disabled(pane.isLocked || pane.isLoading || !marks.isReady)

@@ -20,7 +20,7 @@ struct ComparisonNavigationSelector: View {
               in: RoundedRectangle(cornerRadius: 5))
         }
         .buttonStyle(.plain)
-        .help(title)
+        .viewerHelp(title)
         .accessibilityLabel(title)
         .accessibilityAddTraits(comparison.navigationTarget == target ? .isSelected : [])
       }
@@ -90,7 +90,7 @@ struct ComparisonNamesEditor: View {
         .onSubmit { save() }
       Text(ComparisonNamesL10n.format("automatic.label", automatic))
         .font(ViewerUIMetrics.font(.caption)).foregroundStyle(.secondary)
-        .lineLimit(2).truncationMode(.middle).help(automatic)
+        .lineLimit(2).truncationMode(.middle).viewerHelp(automatic)
     }
   }
 

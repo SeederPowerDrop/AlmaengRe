@@ -196,6 +196,7 @@ private struct FullScreenVideoContent: View {
   @ObservedObject var playback: VideoPlaybackState
   let store: AppStore?
   let onClose: () -> Void
+  @State private var tipsEnabled = true
 
   var body: some View {
     VStack(spacing: 0) {
@@ -213,7 +214,7 @@ private struct FullScreenVideoContent: View {
           Image(systemName: "xmark").font(ViewerUIMetrics.font(.body).weight(.semibold)).viewerFrame(width: 30, height: 30)
         }
         .buttonStyle(.plain)
-        .help(MotionMediaL10n.text("video.fullscreen.close") + " (Esc)")
+        .viewerHelp(MotionMediaL10n.text("video.fullscreen.close") + " (Esc)")
         .accessibilityLabel(MotionMediaL10n.text("video.fullscreen.close"))
       }
       .foregroundStyle(.white).viewerPadding(12)
@@ -234,6 +235,10 @@ private struct FullScreenVideoContent: View {
     }
     .background(.black)
     .environment(\.colorScheme, .dark)
+    .environment(\.viewerTipsEnabled, tipsEnabled)
+    .onReceive(store?.$showsViewerTips.eraseToAnyPublisher() ?? Just(true).eraseToAnyPublisher()) {
+      tipsEnabled = $0
+    }
   }
 }
 
@@ -261,7 +266,7 @@ private struct FullScreenPhotoMarkControls: View {
       }
       .buttonStyle(ViewerToolButtonStyle(isSelected: store.isPhotoMarking))
       .disabled(!store.canTogglePhotoMarking)
-      .help(PhotoMarkL10n.text("mode.help"))
+      .viewerHelp(PhotoMarkL10n.text("mode.help"))
       .accessibilityLabel(PhotoMarkL10n.text("mode.title"))
       .accessibilityValue(PhotoMarkL10n.text(store.isPhotoMarking ? "mode.on" : "mode.off"))
       if store.isPhotoMarking { PhotoMarkCardMenu(store: store, asset: asset) }

@@ -78,7 +78,7 @@ struct SelectedFilesPreview: View {
     HStack(spacing: 10) {
       Picker(FileOperationsL10n.text("preview.view"), selection: $mode) {
         ForEach(SelectedFilesPreviewMode.allCases) { value in
-          Image(systemName: value.symbol).tag(value).help(value.title).accessibilityLabel(value.title)
+          Image(systemName: value.symbol).tag(value).viewerHelp(value.title).accessibilityLabel(value.title)
         }
       }
       .pickerStyle(.segmented).labelsHidden().fixedSize()
@@ -96,7 +96,7 @@ struct SelectedFilesPreview: View {
         Label(sort.title, systemImage: ascending ? "arrow.up" : "arrow.down")
       }
       .fixedSize().accessibilityIdentifier("selectionPreview.sort")
-      .help(FileOperationsL10n.text("preview.sort"))
+      .viewerHelp(FileOperationsL10n.text("preview.sort"))
     }
   }
 
@@ -104,7 +104,7 @@ struct SelectedFilesPreview: View {
     Button { showsInformation = true } label: {
       Image(systemName: "info.circle").accessibilityLabel(FileOperationsL10n.text("preview.information"))
     }
-    .help(FileOperationsL10n.text("preview.information"))
+    .viewerHelp(FileOperationsL10n.text("preview.information"))
     .accessibilityIdentifier("selectionPreview.information")
   }
 
@@ -120,7 +120,7 @@ struct SelectedFilesPreview: View {
               if let target = targetName(asset) {
                 Text(target).font(ViewerUIMetrics.font(.caption)).foregroundStyle(.secondary)
                   .lineLimit(1).truncationMode(.middle)
-                  .help(FileOperationsL10n.text("preview.destination") + ": " + target)
+                  .viewerHelp(FileOperationsL10n.text("preview.destination") + ": " + target)
               }
             }
             .padding(8).frame(maxWidth: .infinity, alignment: .leading)
@@ -129,7 +129,7 @@ struct SelectedFilesPreview: View {
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(
               focusedID == asset.id ? Color.accentColor : Color.clear, lineWidth: 2))
           }
-          .buttonStyle(.plain).help(asset.url.path)
+          .buttonStyle(.plain).viewerHelp(asset.url.path)
           .accessibilityIdentifier("selectionPreview.asset." + asset.id.absoluteString)
           .simultaneousGesture(TapGesture(count: 2).onEnded { focusedID = asset.id; showsInformation = true })
         }
@@ -151,7 +151,7 @@ struct SelectedFilesPreview: View {
         Spacer(minLength: 8)
         Text(asset.formattedFileSize).foregroundStyle(.secondary).monospacedDigit()
       }
-      .tag(asset.id).help(asset.url.path)
+      .tag(asset.id).viewerHelp(asset.url.path)
     }
     .listStyle(.inset)
   }
@@ -165,7 +165,7 @@ struct SelectedFilesPreview: View {
         TableColumn(FileOperationsL10n.text("preview.name")) { (asset: ImageAsset) in
           HStack(spacing: 7) {
             thumbnail(asset, pixels: 128).frame(width: 30, height: 28)
-            Text(asset.filename).lineLimit(1).truncationMode(.middle).help(asset.url.path)
+            Text(asset.filename).lineLimit(1).truncationMode(.middle).viewerHelp(asset.url.path)
           }
         }.width(available * 0.30)
         TableColumn(FileOperationsL10n.text("preview.kind")) { asset in Text(asset.fileExtension.uppercased()) }
@@ -173,7 +173,7 @@ struct SelectedFilesPreview: View {
         TableColumn(FileOperationsL10n.text("preview.modified")) { asset in
           if let date = asset.modificationDate {
             Text(verbatim: date.formatted(date: .numeric, time: .omitted))
-              .help(date.formatted(date: .abbreviated, time: .shortened))
+              .viewerHelp(date.formatted(date: .abbreviated, time: .shortened))
           }
           else { Text(verbatim: "—") }
         }.width(available * 0.20)
@@ -181,7 +181,7 @@ struct SelectedFilesPreview: View {
           .width(available * 0.14)
         TableColumn(FileOperationsL10n.text("preview.destination")) { asset in
           Text(targetName(asset) ?? "—").lineLimit(1).truncationMode(.middle)
-            .help(targetName(asset) ?? "—")
+            .viewerHelp(targetName(asset) ?? "—")
         }.width(available * 0.26)
       }
     }

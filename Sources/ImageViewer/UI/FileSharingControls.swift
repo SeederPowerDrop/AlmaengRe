@@ -29,7 +29,7 @@ struct FileTransferToolbarControls: View {
         Label(BatchActionsL10n.text("export.toolbar"), systemImage: "arrow.triangle.2.circlepath")
       }
       .labelStyle(.iconOnly)
-      .help(BatchActionsL10n.text("export.toolbar"))
+      .viewerTip(.convert)
       .accessibilityIdentifier("toolbar.export")
       .disabled(!store.canPresentMediaConversion || sharing.isSharing)
 
@@ -40,7 +40,7 @@ struct FileTransferToolbarControls: View {
           .background(FileSharePopoverAnchor(reference: anchor).allowsHitTesting(false))
       }
       .labelStyle(.iconOnly)
-      .help(BatchActionsL10n.text("share.toolbar"))
+      .viewerTip(.share)
       .accessibilityIdentifier("toolbar.share")
       .disabled(!store.canStartBatchOperation || sharing.isSharing)
     }

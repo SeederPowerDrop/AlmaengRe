@@ -1,3 +1,4 @@
+import SwiftUI
 import AppKit
 import Testing
 
@@ -34,6 +35,89 @@ struct ViewerFrameIntegrationTests {
     #expect(changes.count == enabled + 2)
     store.endTrackingViewerPresentation()
     #expect(changes.count == enabled + 3)
+  }
+
+  @Test("다중보기 왕복 중 분류는 최종 화면에 표시된 파일만 대상으로 한다")
+  func rapidReversalKeepsMarkingOnTheDisplayedPage() async throws {
+    _ = NSApplication.shared
+    let fixture = try Fixture()
+    defer { fixture.cleanup() }
+    let store = fixture.store
+    let source = fixture.media.appendingPathComponent("item00.qoi")
+    for i in 0..<15 {
+      try FileManager.default.copyItem(at: source,
+        to: fixture.media.appendingPathComponent(String(format: "extra%02d.qoi", i)))
+    }
+    try await fixture.open(expectedCount: 23)
+    store.presentationMode = .viewer
+    store.setImagesPerPage(5)
+    store.select(index: 0)
+    let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 860, height: 600),
+      styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(rootView: ViewerCanvas(store: store,
+      shortcuts: ShortcutStore(defaults: fixture.defaults)))
+    window.orderBack(nil)
+    defer { window.orderOut(nil); window.contentView = nil; window.close() }
+
+    func waitForPage(_ index: Int) async throws {
+      let deadline = ContinuousClock.now + .seconds(8)
+      while store.currentIndex != index || !store.visibleAssets.enumerated().allSatisfy({ slot, asset in
+        store.viewerPresentedAssets[slot] == AppStore.PresentedAssetVersion(asset)
+      }) {
+        try #require(ContinuousClock.now < deadline, "Displayed versions must match the selected page")
+        try await Task.sleep(for: .milliseconds(10))
+      }
+    }
+    try await waitForPage(0)
+    let first = try #require(store.currentAsset)
+    store.navigatePage(1)
+    #expect(store.currentIndex == 5 && store.selectedURLs == [store.assets[5].url])
+    await Task.yield()
+    store.navigatePage(-1)
+    try await waitForPage(0)
+    store.navigatePage(1)
+    try await waitForPage(5)
+    store.navigatePage(1)
+    store.togglePhotoMarking()
+    let last = try #require(store.currentAsset)
+    #expect(!store.canMarkPhoto(last))
+    try await waitForPage(10)
+    try #require(store.canMarkPhoto(last))
+    store.togglePhotoMark(.q, for: last)
+    #expect(store.photoMarks.marks(for: last) == [.q])
+    #expect(store.photoMarks.marks(for: first).isEmpty)
+    #expect(store.photoMarks.marks(for: store.assets[5]).isEmpty)
+  }
+
+  @Test("다시 돌아온 페이지에서만 전환 중 도착한 프레임을 분류 대상으로 인정한다")
+  func heldFramesAreScopedToTheirOriginalPage() async throws {
+    let fixture = try Fixture()
+    defer { fixture.cleanup() }
+    try await fixture.open()
+    let store = fixture.store
+    store.beginTrackingViewerPresentation()
+    store.isPhotoMarking = true
+    let page = ViewerGridPage(store: ObjectIdentifier(store), collection: store.assetOrderRevision,
+      start: store.pageStartIndex, assets: store.visibleAssets)
+    let first = page.assets[0]
+    let held = HeldGridFrames()
+    store.navigatePage(1)
+    held.note(first, slot: 0)
+    held.finish(in: store, previous: page)
+    #expect(store.viewerPresentedAssets[0] == nil)
+    store.navigatePage(-1)
+    held.finish(in: store, previous: page)
+    #expect(!store.canMarkPhoto(first))
+    let changed = ImageAsset(url: first.url, byteCount: 0, modificationDate: first.modificationDate)
+    held.note(changed, slot: 0)
+    held.finish(in: store, previous: page)
+    #expect(!store.canMarkPhoto(first))
+    store.navigatePage(1)
+    held.note(first, slot: 0)
+    store.navigatePage(-1)
+    held.finish(in: store, previous: page)
+    #expect(store.canMarkPhoto(first))
   }
 
   private final class PresentationChanges { var count = 0 }
@@ -234,7 +318,7 @@ struct ViewerFrameIntegrationTests {
         photoMarkDatabaseURL: root.appendingPathComponent("marks.sqlite"))
     }
 
-    func open() async throws {
+    func open(expectedCount: Int = 8) async throws {
       await store.photoMarks.waitUntilReady()
       store.open(urls: [media])
       let deadline = ContinuousClock.now + .seconds(8)
@@ -242,7 +326,7 @@ struct ViewerFrameIntegrationTests {
         try #require(ContinuousClock.now < deadline, "Frame integration fixture did not load")
         try await Task.sleep(for: .milliseconds(10))
       }
-      try #require(store.assets.count == 8 && store.alert == nil)
+      try #require(store.assets.count == expectedCount && store.alert == nil)
       store.setImagesPerPage(4)
     }
 

@@ -5,6 +5,12 @@ enum ImageWorkPriority: Int, Comparable, Sendable {
   case idleThumbnail = -1
   case prefetch
   case visible
+  /// A settled multi-image page precedes side-panel work, but the next
+  /// navigation preview can still overtake all queued detail.
+  case viewerDetail
+  /// Group slow serial RAW reads so each development can hide part of
+  /// the following transfer. Navigation previews always go first.
+  case viewerRAWDetail
   /// A small first bitmap unblocks navigation before metadata or full-size rendering.
   case interactivePreview
 
@@ -111,6 +117,15 @@ actor ImageWorkScheduler<Key: Hashable & Sendable, Value: Sendable> {
     }
     try Task.checkCancellation()
     return value
+  }
+
+  /// Cancel a disconnected volume as one batch. Do not start a pending job
+  /// from the same volume between cancellations or reuse a running slot.
+  func cancel(keys: Set<Key>) {
+    for key in keys {
+      if let id = currentJobs[key], let job = jobs[id] { abandon(job) }
+    }
+    startPendingJobs()
   }
 
   func cancelAll() {

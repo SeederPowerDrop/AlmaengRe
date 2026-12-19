@@ -140,13 +140,20 @@ struct ImageCostCache<Key: Hashable, Value> {
     return entry.value
   }
 
-  mutating func insert(_ value: Value, for key: Key, cost: Int) {
-    if let previous = entries.removeValue(forKey: key) { totalCost -= previous.cost }
+  // An expensive outgoing frame can survive a short burst of cheaper
+  // inserts. The ordinary access clock catches up without pinning any entry.
+  mutating func insert(_ value: Value, for key: Key, cost: Int, reuseWindow: Int = 0) {
+    removeValue(for: key)
     guard cost > 0, cost <= costLimit else { return }
     access &+= 1
-    entries[key] = Entry(value: value, cost: cost, access: access)
+    let rank = access &+ UInt64(max(0, reuseWindow))
+    entries[key] = Entry(value: value, cost: cost, access: rank)
     totalCost += cost
     trim()
+  }
+
+  mutating func removeValue(for key: Key) {
+    if let previous = entries.removeValue(forKey: key) { totalCost -= previous.cost }
   }
 
   mutating func removeAll() {

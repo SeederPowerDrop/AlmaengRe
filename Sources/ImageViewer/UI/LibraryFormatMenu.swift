@@ -45,7 +45,7 @@ struct LibraryFormatMenu: View {
       }
     }
     .fixedSize()
-    .help(MediaFormatsL10n.text("help"))
+    .viewerHelp(MediaFormatsL10n.text("help"))
     .accessibilityIdentifier("library.formats")
     .popover(isPresented: $showsPicker, arrowEdge: .bottom) { picker }
   }
@@ -152,7 +152,7 @@ struct LibraryFormatMenu: View {
       HStack(alignment: .center, spacing: 12) {
         VStack(alignment: .leading, spacing: 3) {
           Text(selectionSummary).font(ViewerUIMetrics.font(size: 12, weight: .medium))
-            .lineLimit(2).help(selectionSummary)
+            .lineLimit(2).viewerHelp(selectionSummary)
           Text(MediaFormatsL10n.text("picker.hint"))
             .font(ViewerUIMetrics.font(size: 11)).foregroundStyle(.secondary)
         }

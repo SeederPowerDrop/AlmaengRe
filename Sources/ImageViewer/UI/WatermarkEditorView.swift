@@ -141,7 +141,7 @@ struct WatermarkEditorView: View {
                 percentageSlider("size", value: $options.sizeFraction, range: 0.02...0.9)
                 percentageSlider("margin", value: $options.marginFraction, range: 0...0.2)
                   .disabled(options.customPosition != nil)
-                  .help(WatermarkL10n.text("margin.anchorHelp"))
+                  .viewerHelp(WatermarkL10n.text("margin.anchorHelp"))
                 percentageSlider("opacity", value: $options.opacity, range: 0...1)
                 Text(WatermarkL10n.text("layout.help"))
                   .font(ViewerUIMetrics.font(.caption)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

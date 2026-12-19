@@ -17,6 +17,15 @@ struct LocalizedControlsLayoutTests {
     if let expected = ProcessInfo.processInfo.environment["EXPECTED_APP_LANGUAGE"] {
       try #require(language == expected, "The process must actually use the requested app language")
     }
+    // Exercise the summary users will see in this release, including long translations.
+    let manifest = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+      .appendingPathComponent("Packaging/Info.plist")
+    let manifestData = try Data(contentsOf: manifest)
+    let info = try #require(PropertyListSerialization.propertyList(from: manifestData, format: nil) as? [String: Any])
+    let release = try #require(info["CFBundleShortVersionString"] as? String)
+    let summaryKey = "update.summary.\(release)"
+    #expect(L10n.text(summaryKey) != summaryKey)
     let suite = "LocalizedControlsLayoutTests.\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))
     let temporary = FileManager.default.temporaryDirectory
@@ -54,7 +63,7 @@ struct LocalizedControlsLayoutTests {
       FocusModeExitBar(onExit: {})
       ImageEditHistoryControls(store: store)
       UnsavedImageEditsSheet(request: UnsavedImageEdits(asset: video), choose: { _ in })
-      UpdateNoticeBanner(version: "1.5.5", dismiss: {})
+      UpdateNoticeBanner(version: release, dismiss: {})
       HStack(spacing: 12) {
         ViewerPageNavigationHint(store: store, shortcuts: shortcuts)
           .frame(width: 110, alignment: .trailing)

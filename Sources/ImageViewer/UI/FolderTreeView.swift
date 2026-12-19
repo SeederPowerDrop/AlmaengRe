@@ -101,7 +101,7 @@ struct FolderTreeView: View {
           }
           .buttonStyle(.plain)
           .foregroundStyle(store.isFavoriteFolder(folder) ? ViewerTheme.accent : Color.secondary)
-          .help(store.isFavoriteFolder(folder) ? "즐겨찾는 폴더에서 해제" : "즐겨찾는 폴더에 고정")
+          .viewerHelp(L10n.text(store.isFavoriteFolder(folder) ? "즐겨찾는 폴더에서 해제" : "즐겨찾는 폴더에 고정"))
           .accessibilityLabel(store.isFavoriteFolder(folder) ? "즐겨찾는 폴더에서 해제" : "즐겨찾는 폴더에 고정")
         }
         Button { store.showsFolderTree = false } label: {
@@ -109,7 +109,7 @@ struct FolderTreeView: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
-        .help("폴더 트리 닫기")
+        .viewerHelp(L10n.text("폴더 트리 닫기"))
         .accessibilityLabel("폴더 트리 닫기")
       }
       HStack(spacing: 4) {
@@ -122,20 +122,20 @@ struct FolderTreeView: View {
           }
         }
         .buttonStyle(ViewerToolButtonStyle())
-        .help("탐색할 폴더 선택…")
+        .viewerHelp(L10n.text("탐색할 폴더 선택…"))
         .accessibilityLabel("탐색할 폴더 선택…")
         Button { Task { await tree.showParent() } } label: {
           Image(systemName: "arrow.up")
         }
         .buttonStyle(ViewerToolButtonStyle())
         .disabled(!tree.canShowParent)
-        .help("상위 폴더 보기")
+        .viewerHelp(L10n.text("상위 폴더 보기"))
         .accessibilityLabel("상위 폴더 보기")
         Button { Task { await tree.refresh() } } label: {
           Image(systemName: "arrow.clockwise")
         }
         .buttonStyle(ViewerToolButtonStyle())
-        .help("폴더 트리 새로고침")
+        .viewerHelp(L10n.text("폴더 트리 새로고침"))
         .accessibilityLabel("폴더 트리 새로고침")
       }
       if store.presentationMode == .folderComparison {
@@ -173,11 +173,11 @@ struct FolderTreeView: View {
                 Image(systemName: "pin.slash").foregroundStyle(.secondary)
               }
               .buttonStyle(.plain)
-              .help("즐겨찾는 폴더에서 해제")
+              .viewerHelp(L10n.text("즐겨찾는 폴더에서 해제"))
               .accessibilityLabel("즐겨찾는 폴더에서 해제")
             }
             .viewerPadding(.horizontal, 12)
-            .help(favorite.location.url.path)
+            .viewerHelp(favorite.location.url.path)
             .modifier(FolderFileDropTarget(store: store, folder: favorite.location.url))
             .contextMenu { folderActions(favorite.location.url) }
           }
@@ -227,7 +227,7 @@ struct FolderTreeView: View {
       .viewerPadding(.trailing, 10)
       .background(selectedFolder == row.url ? ViewerTheme.selection : Color.clear,
         in: RoundedRectangle(cornerRadius: 5))
-      .help(row.url.path)
+      .viewerHelp(row.url.path)
       .modifier(FolderFileDropTarget(store: store, folder: row.url))
       .contextMenu {
         folderActions(row.url)
@@ -240,7 +240,7 @@ struct FolderTreeView: View {
         Label("폴더를 읽을 수 없습니다.", systemImage: "exclamationmark.circle")
           .font(ViewerUIMetrics.font(size: 10)).foregroundStyle(.secondary)
           .viewerPadding(.leading, CGFloat(row.depth) * 14 + 28)
-          .help(error)
+          .viewerHelp(error)
       } else if row.isExpanded && !row.isLoading && !row.canExpand {
         Text("하위 폴더 없음")
           .font(ViewerUIMetrics.font(size: 10)).foregroundStyle(.tertiary)

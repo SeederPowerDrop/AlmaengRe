@@ -3,6 +3,7 @@ import SwiftUI
 /// The title and disclosure arrow are a single target, so fitting is discoverable
 /// without adding a row of width/height buttons to each viewing surface.
 struct ImageFitMenu: View {
+  @Environment(\.viewerTipKeys) private var tipKeys
   let mode: BaseScaleMode
   var zoom: CGFloat = 1
   var isFrameLimited = false
@@ -26,7 +27,7 @@ struct ImageFitMenu: View {
       }
       Divider()
       Button(ImageFitL10n.text("center.title"), action: center)
-        .help(ImageFitL10n.text("center.help"))
+        .viewerHelp(ImageFitL10n.text("center.help"))
     } label: {
       HStack(spacing: 5) {
         Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -42,7 +43,7 @@ struct ImageFitMenu: View {
     .menuStyle(.borderlessButton)
     .menuIndicator(.visible)
     .fixedSize(horizontal: true, vertical: false)
-    .help(ImageFitL10n.text(isFrameLimited ? "menu.frameHelp" : "menu.help"))
+    .viewerHelp(isFrameLimited ? ImageFitL10n.text("menu.frameHelp") : tipKeys.help(.fit))
     .accessibilityLabel(title)
     .accessibilityIdentifier(identifier)
   }
@@ -55,7 +56,7 @@ struct ImageFitMenu: View {
         Text(verbatim: ImageFitL10n.title(for: value))
       }
     }
-    .help(isFrameLimited && value == .fit
+    .viewerHelp(isFrameLimited && value == .fit
       ? ImageFitL10n.text("frame.wholeHelp") : ImageFitL10n.help(for: value))
   }
 }

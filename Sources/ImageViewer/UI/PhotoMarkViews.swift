@@ -52,7 +52,7 @@ struct PhotoMarkPanel: View {
         .foregroundStyle(hasBatchSelection ? ViewerTheme.accent : Color.secondary)
         .lineLimit(1)
         .truncationMode(.middle)
-        .help(targetDescription)
+        .viewerHelp(targetDescription)
         .accessibilityIdentifier("photoMark.targetSummary")
         .viewerFrame(maxWidth: .infinity, alignment: .leading)
       if includesComparisonTarget && store.presentationMode == .folderComparison { targetPicker }
@@ -82,7 +82,7 @@ struct PhotoMarkPanel: View {
     .menuIndicator(.hidden)
     .menuStyle(.borderlessButton)
     .fixedSize()
-    .help(PhotoMarkL10n.text("panel.options"))
+    .viewerHelp(PhotoMarkL10n.text("panel.options"))
     .accessibilityIdentifier("photoMark.panel.options")
     .popover(isPresented: $showsHelp, arrowEdge: .top) {
       VStack(alignment: .leading, spacing: 8) {
@@ -130,7 +130,7 @@ struct PhotoMarkPanel: View {
       .pickerStyle(.segmented)
       .viewerFrame(width: 270)
       .disabled(!store.canTogglePhotoMarking)
-      .help(PhotoMarkL10n.text("target.help"))
+      .viewerHelp(PhotoMarkL10n.text("target.help"))
       .accessibilityIdentifier("comparison.photoMarkTarget")
     }
   }
@@ -174,7 +174,7 @@ struct PhotoMarkPanel: View {
         }
         .buttonStyle(.plain)
         .disabled(!store.canMarkPhoto)
-        .help(PhotoMarkL10n.format(state == .all ? "mark.removeHelpFormat" : "mark.addHelpFormat",
+        .viewerHelp(PhotoMarkL10n.format(state == .all ? "mark.removeHelpFormat" : "mark.addHelpFormat",
           slot.keyLabel, displayName(for: slot, marks: marks)))
         .accessibilityLabel("\(slot.keyLabel) · \(displayName(for: slot, marks: marks))")
         .accessibilityValue("\(state == .mixed ? PhotoMarkL10n.text("target.mixed") : L10n.text(selected ? "선택됨" : "선택 안 됨")), \(color.title)")
@@ -215,7 +215,7 @@ struct PhotoMarkPanel: View {
     }
     .buttonStyle(.plain)
     .foregroundStyle(.secondary)
-    .help(PhotoMarkL10n.text("panel.close"))
+    .viewerHelp(PhotoMarkL10n.text("panel.close"))
     .accessibilityLabel(PhotoMarkL10n.text("panel.close"))
   }
 }
@@ -236,7 +236,7 @@ struct PhotoMarkSelectionToggle: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .help(PhotoMarkL10n.text("selection.help"))
+    .viewerHelp(PhotoMarkL10n.text("selection.help"))
     .accessibilityLabel(PhotoMarkL10n.format("selection.accessibilityFormat", asset.filename))
     .accessibilityValue(L10n.text(isSelected ? "선택됨" : "선택 안 됨"))
     .accessibilityAddTraits(isSelected ? [.isSelected] : [])
@@ -282,7 +282,7 @@ struct PhotoMarkEditor: View {
             HStack(spacing: 4) {
               PhotoMarkKeycap(key: slot.keyLabel, isSelected: false,
                 color: draft.colors[slot] ?? slot.defaultColor, width: 28, height: 25)
-                .help(PhotoMarkL10n.format("labels.keyHelpFormat", slot.keyLabel))
+                .viewerHelp(PhotoMarkL10n.format("labels.keyHelpFormat", slot.keyLabel))
               Spacer(minLength: 0)
               Picker(PhotoMarkL10n.format("colors.keyFormat", slot.keyLabel), selection: Binding(
                 get: { draft.colors[slot] ?? slot.defaultColor },
@@ -296,7 +296,7 @@ struct PhotoMarkEditor: View {
               .pickerStyle(.menu)
               .controlSize(.small)
               .viewerFrame(maxWidth: 100)
-              .help(PhotoMarkL10n.text("colors.help"))
+              .viewerHelp(PhotoMarkL10n.text("colors.help"))
             }
             TextField(PhotoMarkL10n.text("labels.placeholder"), text: Binding(
               get: { draft.labels[slot] ?? "" },
@@ -304,7 +304,7 @@ struct PhotoMarkEditor: View {
             ))
             .textFieldStyle(.roundedBorder)
             .accessibilityLabel(PhotoMarkL10n.format("labels.keyFormat", slot.keyLabel))
-            .help(PhotoMarkL10n.format("labels.keyHelpFormat", slot.keyLabel))
+            .viewerHelp(PhotoMarkL10n.format("labels.keyHelpFormat", slot.keyLabel))
           }
         }
       }
@@ -326,7 +326,7 @@ struct PhotoMarkEditor: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
             }
-            .help(preview)
+            .viewerHelp(preview)
           }
         }
       }
@@ -348,7 +348,7 @@ struct PhotoMarkEditor: View {
           if isEmbedded { reloadLabels() } else { dismiss() }
         }
           .keyboardShortcut(.cancelAction)
-          .help(PhotoMarkL10n.text(isEmbedded ? "labels.revertHelp" : "labels.cancelHelp"))
+          .viewerHelp(PhotoMarkL10n.text(isEmbedded ? "labels.revertHelp" : "labels.cancelHelp"))
           .disabled(isEmbedded && !draft.hasChanges)
         Button(PhotoMarkL10n.text("save")) {
           marks.setDefinitions(labels: draft.applyingChanges(to: currentLabels),
@@ -357,7 +357,7 @@ struct PhotoMarkEditor: View {
           if !isEmbedded { dismiss() }
         }
         .keyboardShortcut(.defaultAction)
-        .help(PhotoMarkL10n.text("labels.saveHelp"))
+        .viewerHelp(PhotoMarkL10n.text("labels.saveHelp"))
         .disabled(!marks.isReady || !draft.hasChanges)
       }
     }
@@ -439,37 +439,58 @@ struct PhotoMarkSettingsView: View {
 }
 
 struct PhotoMarkFilterMenu: View {
-  @ObservedObject var store: AppStore
+  // The parent observes the store. Only the filter and its permissions affect
+  // the closed menu; observing every photo selection here remeasures all
+  // alternatives of the adaptive library bar.
+  let store: AppStore
   @ObservedObject var marks: PhotoMarkStore
+  let filter: PhotoMarkFilter
+  let canEditLabels: Bool
+  let actionsDisabled: Bool
   @State private var showsFilter = false
 
+  private struct ButtonInputs: Equatable {
+    let title: String
+    let active: Bool
+    let language: String
+  }
+
   var body: some View {
+    let inputs = ButtonInputs(title: menuTitle, active: filter.isActive,
+      language: L10n.languageIdentifier)
+    ViewerControlSurface(inputs: inputs) { filterButton(inputs) }
+      .equatable()
+      .popover(isPresented: $showsFilter, arrowEdge: .bottom) {
+        PhotoMarkFilterEditor(filter: Binding(
+          get: { [store] in store.photoMarkFilter },
+          set: { [store] in store.photoMarkFilter = $0 }), marks: marks,
+          title: PhotoMarkL10n.text("filter.title"), editLabels: {
+            showsFilter = false
+            store.presentPhotoMarkEditor()
+          }, canEditLabels: canEditLabels)
+      }
+      .disabled(!marks.isReady || actionsDisabled)
+  }
+
+  private func filterButton(_ inputs: ButtonInputs) -> some View {
     Button { showsFilter.toggle() } label: {
       HStack(spacing: 5) {
-        Label(menuTitle, systemImage: store.photoMarkFilter.isActive ? "tag.fill" : "tag")
+        Label(inputs.title, systemImage: inputs.active ? "tag.fill" : "tag")
         Image(systemName: "chevron.down").font(ViewerUIMetrics.font(size: 9, weight: .semibold))
       }
       .lineLimit(1)
-      .foregroundStyle(store.photoMarkFilter.isActive ? ViewerTheme.accent : Color.primary)
+      .foregroundStyle(inputs.active ? ViewerTheme.accent : Color.primary)
     }
     .fixedSize()
-    .help(PhotoMarkL10n.text("filter.help"))
+    .viewerTip(.filter)
     .accessibilityIdentifier("photoMark.filter")
-    .accessibilityValue(menuTitle)
-    .popover(isPresented: $showsFilter, arrowEdge: .bottom) {
-      PhotoMarkFilterEditor(filter: $store.photoMarkFilter, marks: marks,
-        title: PhotoMarkL10n.text("filter.title"), editLabels: {
-          showsFilter = false
-          store.presentPhotoMarkEditor()
-        }, canEditLabels: store.canEditPhotoMarkLabels)
-    }
-    .disabled(!marks.isReady || store.isBatchBusy || store.batchSheet != nil || store.isSavingMetadata || store.isExporting)
+    .accessibilityValue(inputs.title)
   }
 
   private var menuTitle: String {
-    if store.photoMarkFilter.unmarkedOnly { return PhotoMarkL10n.text("filter.unmarkedTitle") }
-    if store.photoMarkFilter.isActive {
-      return PhotoMarkL10n.format("filter.activeFormat", store.photoMarkFilter.conditionCount)
+    if filter.unmarkedOnly { return PhotoMarkL10n.text("filter.unmarkedTitle") }
+    if filter.isActive {
+      return PhotoMarkL10n.format("filter.activeFormat", filter.conditionCount)
     }
     return PhotoMarkL10n.text("filter.title")
   }
@@ -522,7 +543,9 @@ struct PhotoMarkFilterScopeView: View {
   }
 
   @ViewBuilder private var filterActions: some View {
-    PhotoMarkFilterMenu(store: store, marks: marks)
+    PhotoMarkFilterMenu(store: store, marks: marks, filter: store.photoMarkFilter,
+      canEditLabels: store.canEditPhotoMarkLabels,
+      actionsDisabled: store.isBatchBusy || store.batchSheet != nil || store.isSavingMetadata || store.isExporting)
     PhotoMarkCSVExportButton(marks: marks, assets: store.assets, isExporting: $isExporting)
       .disabled(store.isLoading || store.isFiltering || store.isBatchBusy)
     Button(PhotoMarkL10n.text("filter.reset")) { store.photoMarkFilter = PhotoMarkFilter() }
@@ -602,7 +625,7 @@ struct PhotoMarkFilterEditor: View {
             }
           }
           .toggleStyle(.checkbox)
-          .help("\(slot.keyLabel) · \(displayName(for: slot, marks: marks))")
+          .viewerHelp("\(slot.keyLabel) · \(displayName(for: slot, marks: marks))")
           .accessibilityLabel("\(slot.keyLabel) · \(displayName(for: slot, marks: marks))")
           .accessibilityValue(PhotoMarkL10n.text(filter.excludedSlots.contains(slot)
             ? "filter.excluded" : filter.slots.contains(slot) ? "filter.included" : "filter.ignored"))
@@ -660,7 +683,7 @@ struct PhotoMarkFilterEditor: View {
         "\($0.keyLabel) · \(displayName(for: $0, marks: marks))"
       }.joined(separator: ", ")
       let summary = PhotoMarkL10n.format(key, names)
-      Text(summary).lineLimit(2).help(summary).accessibilityLabel(summary)
+      Text(summary).lineLimit(2).viewerHelp(summary).accessibilityLabel(summary)
         .fixedSize(horizontal: false, vertical: true)
     }
   }
@@ -693,7 +716,7 @@ struct PhotoMarkThumbnailBadges: View {
       }
       .font(ViewerUIMetrics.font(size: 9, weight: .semibold, design: .monospaced))
       .foregroundStyle(.secondary)
-      .help(assigned.map { displayName(for: $0, marks: marks) }.joined(separator: ", "))
+      .viewerHelp(assigned.map { displayName(for: $0, marks: marks) }.joined(separator: ", "))
       .accessibilityHidden(true)
     }
   }

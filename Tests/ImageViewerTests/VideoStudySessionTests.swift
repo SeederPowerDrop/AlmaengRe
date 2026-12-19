@@ -169,6 +169,26 @@ struct VideoStudySessionTests {
     }
   }
 
+  @Test("자막 후보 검색은 숨김 파일과 하위 폴더를 건너뛰고 새 파일과 대소문자를 반영한다")
+  func streamedSubtitleCandidates() throws {
+    let files = FileManager.default
+    let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    let subfolder = folder.appendingPathComponent("nested", isDirectory: true)
+    try files.createDirectory(at: subfolder, withIntermediateDirectories: true)
+    defer { try? files.removeItem(at: folder) }
+    let movie = folder.appendingPathComponent("수업 1.mp4")
+    let hidden = folder.appendingPathComponent("수업 1.en.srt")
+    try Data().write(to: hidden)
+    try (hidden as NSURL).setResourceValue(true, forKey: .isHiddenKey)
+    try Data().write(to: subfolder.appendingPathComponent("수업 1.smi"))
+    try Data().write(to: folder.appendingPathComponent("수업 10.srt"))
+    try Data().write(to: folder.appendingPathComponent("수업 1.jpg"))
+    #expect(try VideoSubtitleSidecars.discover(for: movie).isEmpty)
+    let name = "수업 1.ko.VTT"
+    try Data().write(to: folder.appendingPathComponent(name))
+    #expect(try VideoSubtitleSidecars.discover(for: movie).map(\.lastPathComponent) == [name])
+  }
+
   @Test("폴더 제안은 일반 파일만 찾고 제안 요청만으로 자막 내용을 읽지 않는다")
   func explicitDiscoveryAndReadOnlyLoad() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("subtitle-session-\(UUID())")

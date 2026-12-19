@@ -132,13 +132,13 @@ struct FolderComparisonView: View {
         .frame(width: 330)
         .environment(\.layoutDirection, .leftToRight)
         .disabled(hasLockedPane)
-        .help(L10n.text(hasLockedPane
+        .viewerHelp(L10n.text(hasLockedPane
           ? "잠금에 맞춰 이동 대상이 바뀝니다. 잠금을 모두 풀면 양쪽으로 돌아갑니다."
           : "방향키와 공통 이동 버튼으로 넘길 사진을 고릅니다. A/B만 선택하면 목록 순서로 전환합니다."))
         Button { comparison.isEditingNames = true } label: {
           Image(systemName: "pencil")
         }
-        .help(ComparisonNamesL10n.text("editor.open"))
+        .viewerHelp(ComparisonNamesL10n.text("editor.open"))
         .accessibilityLabel(ComparisonNamesL10n.text("editor.open"))
     }
   }
@@ -150,7 +150,7 @@ struct FolderComparisonView: View {
             .toggleStyle(.switch)
             .fixedSize()
             .disabled(comparison.alignment == .filename || hasLockedPane)
-            .help(L10n.text(comparison.alignment == .filename
+            .viewerHelp(L10n.text(comparison.alignment == .filename
               ? "파일명 비교에서는 같은 이름의 쌍으로 이동합니다. 반복은 목록 순서에서 사용할 수 있습니다."
               : "켜면 적은 쪽은 처음부터 반복하고, 끄면 마지막 이미지에 머뭅니다. 많은 쪽의 끝까지 함께 넘깁니다."))
   }
@@ -187,7 +187,7 @@ struct FolderComparisonView: View {
       }
       .fixedSize()
       .disabled(comparison.first.isLocked || comparison.second.isLocked)
-      .help(L10n.text(comparison.alignment == .filename
+      .viewerHelp(L10n.text(comparison.alignment == .filename
         ? "확장자를 제외한 같은 이름을 짝지으며, 없는 쪽은 빈칸으로 표시합니다."
         : "양쪽 폴더를 목록 순서대로 비교합니다. 각 칸의 사진을 따로 고를 수 있습니다."))
       if comparison.alignment == .filename {
@@ -234,7 +234,7 @@ struct FolderComparisonView: View {
       }
       .fixedSize(horizontal: true, vertical: false)
       .disabled(!store.canCompareCurrentCollectionByMarks)
-      .help(PhotoMarkL10n.text("comparison.openHelp"))
+      .viewerHelp(PhotoMarkL10n.text("comparison.openHelp"))
   }
 
   private var arrangementControl: some View {
@@ -265,7 +265,7 @@ struct FolderComparisonView: View {
   private var linkedViewportControl: some View {
       Toggle("확대·이동 함께", isOn: $comparison.linksViewport)
         .toggleStyle(.switch)
-        .help("같은 위치를 함께 확대·이동합니다. 잠긴 칸은 유지합니다.")
+        .viewerHelp(L10n.text("같은 위치를 함께 확대·이동합니다. 잠긴 칸은 유지합니다."))
         .fixedSize()
   }
 
@@ -276,7 +276,7 @@ struct FolderComparisonView: View {
             .font(ViewerUIMetrics.font(size: 18, weight: .medium))
             .frame(width: ViewerUIMetrics.scale(22), height: ViewerUIMetrics.scale(22))
         }
-        .help("축소")
+        .viewerTip(.zoomOut)
         .accessibilityLabel("축소")
         .accessibilityIdentifier("comparison.zoomOut")
         Button { comparison.updateZoom(1.25) } label: {
@@ -284,7 +284,7 @@ struct FolderComparisonView: View {
             .font(ViewerUIMetrics.font(size: 18, weight: .medium))
             .frame(width: ViewerUIMetrics.scale(22), height: ViewerUIMetrics.scale(22))
         }
-        .help("확대")
+        .viewerTip(.zoomIn)
         .accessibilityLabel("확대")
         .accessibilityIdentifier("comparison.zoomIn")
         ImageFitMenu(mode: comparison.pane(comparison.activeSide).scaleMode,
@@ -293,7 +293,7 @@ struct FolderComparisonView: View {
           identifier: "comparison.fitOptions", setMode: comparison.setScale,
           center: comparison.centerImage)
         Button("1:1") { comparison.setScale(.actualPixels) }
-          .help("실제 픽셀 크기")
+          .viewerTip(.pixels)
           .accessibilityIdentifier("comparison.actualPixels")
       }
       .buttonStyle(ViewerActionButtonStyle())
@@ -314,13 +314,13 @@ struct FolderComparisonView: View {
       HStack(spacing: 10) {
         Text(L10n.format("이동 대상: %@", comparison.navigationTitle(for: comparison.navigationTarget)))
           .lineLimit(1).truncationMode(.middle).frame(maxWidth: 220)
-          .help(comparison.navigationTitle(for: comparison.navigationTarget))
+          .viewerHelp(comparison.navigationTitle(for: comparison.navigationTarget))
           .font(ViewerUIMetrics.font(.caption).weight(.medium)).foregroundStyle(ViewerTheme.accent)
         Button { comparison.navigateSelection(-1) } label: {
           Image(systemName: "backward.end")
         }
         .disabled(!comparison.canNavigateSelection(-1))
-        .help("이전 비교 이미지")
+        .viewerTip(.previous)
         Text(L10n.format("이미지 이동: %@ / %@", shortcuts.binding(for: .previousPage).displayText,
           shortcuts.binding(for: .nextPage).displayText))
           .font(ViewerUIMetrics.font(.caption)).foregroundStyle(.secondary)
@@ -329,9 +329,9 @@ struct FolderComparisonView: View {
           Image(systemName: "forward.end")
         }
         .disabled(!comparison.canNavigateSelection(1))
-        .help("다음 비교 이미지")
+        .viewerTip(.next)
       }
-      .help(L10n.text("잠금에 맞춰 이동 대상이 바뀝니다. 잠금을 모두 풀면 양쪽으로 돌아갑니다."))
+      .viewerHelp(L10n.text("잠금에 맞춰 이동 대상이 바뀝니다. 잠금을 모두 풀면 양쪽으로 돌아갑니다."))
     }
     .controlSize(.small)
     .viewerPadding(.horizontal, 16)
@@ -467,13 +467,13 @@ private struct FolderComparisonPaneView: View {
                 : ViewerTheme.separator, lineWidth: 0.75)
               .allowsHitTesting(false)
           }
-          .help(sideTitle)
+          .viewerHelp(sideTitle)
         Text(comparison.customName(for: side).isEmpty
           ? (sourceLabelURL?.lastPathComponent ?? L10n.text(pane.assets.isEmpty ? "이미지 또는 폴더를 선택하세요." : "선택한 이미지"))
           : comparison.displayName(for: side))
           .font(ViewerUIMetrics.font(size: 12, weight: .semibold))
           .lineLimit(1).truncationMode(.middle)
-          .help([comparison.displayName(for: side), sourceLabelURL?.path].compactMap { $0 }.joined(separator: "\n"))
+          .viewerHelp([comparison.displayName(for: side), sourceLabelURL?.path].compactMap { $0 }.joined(separator: "\n"))
     }
   }
 
@@ -482,7 +482,7 @@ private struct FolderComparisonPaneView: View {
       lockButton
       Button { comparison.chooseItems(for: side) } label: { Label("열기…", systemImage: "folder") }
         .disabled(pane.isLocked)
-        .help(L10n.format("%@ 열기", sideTitle))
+        .viewerHelp(L10n.format("%@ 열기", sideTitle))
     }
     // Action names must stay complete; only user-controlled folder names may
     // truncate. Narrow A/B panes move these buttons together to a second row.
@@ -500,13 +500,13 @@ private struct FolderComparisonPaneView: View {
     HStack(spacing: 8) {
         Button { comparison.navigate(side, direction: -1) } label: { Image(systemName: "chevron.left") }
           .disabled(!comparison.canNavigate(side, direction: -1))
-          .help(L10n.format("%@  %@", previousAction.title, shortcuts.binding(for: previousAction).displayText))
+          .viewerHelp(L10n.format("%@  %@", previousAction.title, shortcuts.binding(for: previousAction).displayText))
         Text(pane.position)
           .font(ViewerUIMetrics.font(.caption).monospacedDigit())
           .foregroundStyle(.secondary)
         Button { comparison.navigate(side, direction: 1) } label: { Image(systemName: "chevron.right") }
           .disabled(!comparison.canNavigate(side, direction: 1))
-          .help(L10n.format("%@  %@", nextAction.title, shortcuts.binding(for: nextAction).displayText))
+          .viewerHelp(L10n.format("%@  %@", nextAction.title, shortcuts.binding(for: nextAction).displayText))
         Spacer(minLength: 4)
         TextField("이미지 번호", value: $jumpNumber, format: .number.grouping(.never))
           .textFieldStyle(.roundedBorder).frame(width: ViewerUIMetrics.scale(54))
@@ -525,7 +525,7 @@ private struct FolderComparisonPaneView: View {
     .tint(pane.isLocked ? ViewerTheme.accent : nil)
     .disabled(!pane.isLocked && (pane.isLoading || pane.isFiltering || comparison.isMatching
       || pane.currentAsset == nil || !pane.canMarkPresentedAsset))
-    .help(pane.isLocked ? L10n.text("잠금 해제") : L10n.text("이 칸의 이미지와 확대·이동 위치를 고정합니다."))
+    .viewerHelp(pane.isLocked ? L10n.text("잠금 해제") : L10n.text("이 칸의 이미지와 확대·이동 위치를 고정합니다."))
   }
 }
 

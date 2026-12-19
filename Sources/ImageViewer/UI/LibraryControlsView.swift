@@ -4,6 +4,62 @@ struct LibraryControlsView: View {
   @ObservedObject var store: AppStore
 
   var body: some View {
+    let inputs = LibraryControlInputs(
+      query: store.libraryQuery, extensions: store.availableFileExtensions,
+      isFiltering: store.isFiltering,
+      queryDisabled: store.isBatchBusy || store.batchSheet != nil || store.isSavingMetadata || store.isExporting,
+      showsClearMap: store.presentationMode == .map && store.libraryQuery.geographicSelection != nil,
+      marksDisabled: !store.photoMarks.isReady || store.isBatchBusy || store.isLoading,
+      showsVideos: store.showsVideos, mediaDisabled: !store.canOpenFolderFromTree,
+      markFilter: store.photoMarkFilter, canEditLabels: store.canEditPhotoMarkLabels,
+      isMarking: store.isPhotoMarking, canMark: store.canTogglePhotoMarking,
+      count: store.assets.count, total: store.allAssets.count, language: L10n.languageIdentifier)
+    LibraryControlContent(store: store, inputs: inputs)
+      .equatable()
+  }
+}
+
+// Snapshot values before comparison. Both bindings would otherwise read the
+// latest store and miss a real query change. Mark controls observe their own
+// state, while changing the active photo can reuse the adaptive search rows.
+private struct LibraryControlInputs: Equatable {
+  let query: LibraryQuery
+  let extensions: [String]
+  let isFiltering: Bool
+  let queryDisabled: Bool
+  let showsClearMap: Bool
+  let marksDisabled: Bool
+  let showsVideos: Bool
+  let mediaDisabled: Bool
+  let markFilter: PhotoMarkFilter
+  let canEditLabels: Bool
+  let isMarking: Bool
+  let canMark: Bool
+  let count: Int
+  let total: Int
+  let language: String
+}
+
+private struct LibraryControlContent: View, Equatable {
+  let store: AppStore
+  let inputs: LibraryControlInputs
+
+  // Projecting $store through the adaptive rows ties their controls to every
+  // selection change. Create live bindings inside the equatable boundary so
+  // edits still merge with the latest query, including during a popover.
+  private var query: Binding<LibraryQuery> {
+    Binding(get: { [store] in store.libraryQuery }, set: { [store] in store.libraryQuery = $0 })
+  }
+
+  private var showsVideos: Binding<Bool> {
+    Binding(get: { [store] in store.showsVideos }, set: { [store] in store.showsVideos = $0 })
+  }
+
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.store === rhs.store && lhs.inputs == rhs.inputs
+  }
+
+  var body: some View {
     ViewThatFits(in: .horizontal) {
       HStack(spacing: 12) {
         queryControls
@@ -18,9 +74,9 @@ struct LibraryControlsView: View {
   }
 
   private var queryControls: some View {
-    LibraryQueryControls(query: $store.libraryQuery, isWorking: store.isFiltering,
-      availableExtensions: store.availableFileExtensions)
-      .disabled(store.isBatchBusy || store.batchSheet != nil || store.isSavingMetadata || store.isExporting)
+    LibraryQueryControls(query: query, isWorking: inputs.isFiltering,
+      availableExtensions: inputs.extensions)
+      .disabled(inputs.queryDisabled)
   }
 
   private var collectionControls: some View {
@@ -42,39 +98,40 @@ struct LibraryControlsView: View {
 
   private var classificationControls: some View {
     HStack(spacing: 12) {
-      if store.presentationMode == .map && store.libraryQuery.geographicSelection != nil {
+      if inputs.showsClearMap {
         Button { store.libraryQuery.geographicSelection = nil } label: {
           Label("지도 영역 해제", systemImage: "map.fill")
         }
         .fixedSize(horizontal: true, vertical: false)
         .buttonStyle(ViewerActionButtonStyle())
-        .help("위치 필터를 해제하고 폴더의 사진을 다시 표시합니다.")
-        .disabled(store.isBatchBusy || store.batchSheet != nil || store.isSavingMetadata || store.isExporting)
+        .viewerHelp(L10n.text("위치 필터를 해제하고 폴더의 사진을 다시 표시합니다."))
+        .disabled(inputs.queryDisabled)
       }
-      PhotoMarkFilterMenu(store: store, marks: store.photoMarks)
-        .disabled(!store.photoMarks.isReady || store.isBatchBusy || store.isLoading)
+      PhotoMarkFilterMenu(store: store, marks: store.photoMarks, filter: inputs.markFilter,
+        canEditLabels: inputs.canEditLabels, actionsDisabled: inputs.queryDisabled)
+        .disabled(inputs.marksDisabled)
     }
     .fixedSize(horizontal: true, vertical: false)
   }
 
   private var classificationMode: some View {
-    PhotoMarkModeButton(store: store)
+    PhotoMarkModeContent(store: store, isMarking: inputs.isMarking, canMark: inputs.canMark)
       .viewerPadding(.leading, 12)
   }
 
   private var mediaToggle: some View {
-    Toggle(isOn: $store.showsVideos) {
+    Toggle(isOn: showsVideos) {
       Label(MotionMediaL10n.text("showVideos"), systemImage: "play.rectangle")
     }
     .toggleStyle(.button)
     .fixedSize()
-    .help(MotionMediaL10n.text("showVideos.help"))
-    .disabled(!store.canOpenFolderFromTree)
+    .viewerHelp(MotionMediaL10n.text("showVideos.help"))
+    .disabled(inputs.mediaDisabled)
   }
 
   @ViewBuilder private var collectionCount: some View {
-    if !store.allAssets.isEmpty {
-      Text(L10n.format("%d / %d개", store.assets.count, store.allAssets.count))
+    if inputs.total > 0 {
+      Text(L10n.format("%d / %d개", inputs.count, inputs.total))
         .font(ViewerUIMetrics.font(size: 11).monospacedDigit())
         .foregroundStyle(.secondary)
         .viewerPadding(.horizontal, 8).viewerPadding(.vertical, 4)
@@ -165,7 +222,7 @@ struct MapSelectionScopeView: View {
       Label("지도 영역 해제", systemImage: "xmark.circle")
         .fixedSize(horizontal: false, vertical: true)
     }
-    .help("위치 필터를 해제하고 폴더의 사진을 다시 표시합니다.")
+    .viewerHelp(L10n.text("위치 필터를 해제하고 폴더의 사진을 다시 표시합니다."))
     .accessibilityIdentifier("mapScope.clear")
   }
 }
@@ -201,7 +258,7 @@ struct LibraryQueryControls: View {
         TextField("파일 이름 검색", text: $query.searchText)
           .textFieldStyle(.plain)
           .focused($isSearchFocused)
-          .help(LibrarySearchL10n.text("wildcard.hint"))
+          .viewerHelp(LibrarySearchL10n.text("wildcard.hint"))
           .accessibilityIdentifier("librarySearch.filename")
           .viewerFrame(minWidth: 100, idealWidth: 160, maxWidth: 240)
         if !query.searchText.isEmpty {
@@ -209,7 +266,7 @@ struct LibraryQueryControls: View {
             Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
           }
           .buttonStyle(.plain)
-          .help("검색 지우기")
+          .viewerHelp(L10n.text("검색 지우기"))
           .accessibilityLabel("검색 지우기")
         }
       }
@@ -239,7 +296,7 @@ struct LibraryQueryControls: View {
         Label("정렬", systemImage: "arrow.up.arrow.down")
       }
       .fixedSize()
-      .help(query.sort.title)
+      .viewerHelp(query.sort.title)
       LibraryFormatMenu(query: $query, availableExtensions: availableExtensions)
       Button {
         showsAdvancedSearch = true
@@ -249,7 +306,7 @@ struct LibraryQueryControls: View {
       }
       .fixedSize()
       .foregroundStyle(query.searchFilters.isActive ? ViewerTheme.accent : Color.primary)
-      .help(LibrarySearchL10n.text("advanced.hint"))
+      .viewerHelp(LibrarySearchL10n.text("advanced.hint"))
       .accessibilityIdentifier("librarySearch.advanced")
       .popover(isPresented: $showsAdvancedSearch, arrowEdge: .bottom) {
         LibraryAdvancedSearchView(filters: $query.searchFilters)
@@ -265,17 +322,27 @@ struct PhotoMarkModeButton: View {
   @ObservedObject var store: AppStore
 
   var body: some View {
+    PhotoMarkModeContent(store: store, isMarking: store.isPhotoMarking, canMark: store.canTogglePhotoMarking)
+  }
+}
+
+private struct PhotoMarkModeContent: View {
+  let store: AppStore
+  let isMarking: Bool
+  let canMark: Bool
+
+  var body: some View {
     Button { store.togglePhotoMarking() } label: {
-      Label(PhotoMarkL10n.text(store.isPhotoMarking ? "mode.on" : "mode.off"),
-        systemImage: store.isPhotoMarking ? "tag.fill" : "tag")
-        .foregroundStyle(store.isPhotoMarking ? ViewerTheme.accent : Color.primary)
+      Label(PhotoMarkL10n.text(isMarking ? "mode.on" : "mode.off"),
+        systemImage: isMarking ? "tag.fill" : "tag")
+        .foregroundStyle(isMarking ? ViewerTheme.accent : Color.primary)
     }
     .fixedSize()
-    .buttonStyle(ViewerToolButtonStyle(isSelected: store.isPhotoMarking))
-    .help(PhotoMarkL10n.text("mode.detailHelp"))
+    .buttonStyle(ViewerToolButtonStyle(isSelected: isMarking))
+    .viewerTip(.mark)
     .accessibilityLabel(PhotoMarkL10n.text("mode.title"))
-    .accessibilityValue(L10n.text(store.isPhotoMarking ? "선택됨" : "선택 안 됨"))
+    .accessibilityValue(L10n.text(isMarking ? "선택됨" : "선택 안 됨"))
     .accessibilityIdentifier("library.classificationMode")
-    .disabled(!store.canTogglePhotoMarking)
+    .disabled(!canMark)
   }
 }
