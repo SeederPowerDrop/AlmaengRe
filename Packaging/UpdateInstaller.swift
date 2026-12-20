@@ -40,14 +40,25 @@ struct UpdateInstaller {
       try UpdatePackage.swap(target, staged)
       exchanged = true
       try UpdatePackage.run("/usr/bin/open", ["-n", target.path])
-      // Launch Services may accept the request before Gatekeeper finishes.
-      // Only dispose of the previous copy after the new process finishes launching.
+      // Launch Services can briefly report a finished launch even when the
+      // app exits inside applicationDidFinishLaunching. Keep the backup until
+      // the same process has stayed alive through the startup grace period.
+      var candidatePID: pid_t?
+      var readySince: TimeInterval = 0
       for _ in 0..<300 {
-        if NSRunningApplication.runningApplications(withBundleIdentifier: UpdatePackage.identifier)
-          .contains(where: { $0.bundleURL?.resolvingSymlinksInPath() == target && $0.isFinishedLaunching }) {
-          try? FileManager.default.removeItem(at: staged)
-          try? FileManager.default.removeItem(at: directory)
-          return
+        let candidate = NSRunningApplication.runningApplications(withBundleIdentifier: UpdatePackage.identifier)
+          .first { $0.bundleURL?.resolvingSymlinksInPath() == target && $0.isFinishedLaunching && !$0.isTerminated }
+        if let candidate, candidate.processIdentifier > 0, kill(candidate.processIdentifier, 0) == 0 {
+          let now = ProcessInfo.processInfo.systemUptime
+          if candidatePID != candidate.processIdentifier {
+            candidatePID = candidate.processIdentifier
+            readySince = now
+          } else if now - readySince >= 2 {
+            try? FileManager.default.removeItem(at: directory)
+            return
+          }
+        } else {
+          candidatePID = nil
         }
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
       }
