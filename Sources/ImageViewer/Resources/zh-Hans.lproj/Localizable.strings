@@ -888,6 +888,19 @@
 "update.complete" = "已更新至 AlmaengRe %@";
 "update.summary.1.6" = "现在可以在文件夹树中复制或移动文件夹，也可以在 Finder 中显示文件夹。你还可以设置在启动时重新打开上次的文件夹。";
 "update.summary.1.6.1" = "改进了照片浏览和视频预览。您可以在主屏幕或设置中开启或关闭带有快捷键的工具提示。";
+"update.summary.1.6.2" = "启动时会检查新版本。您可以在通知中选择是否安装。";
+"update.check" = "检查更新…";
+"update.startup" = "启动时检查更新";
+"update.available" = "AlmaengRe %@ 已发布";
+"update.restart" = "从 GitHub 下载并验证更新后，应用将重新启动。";
+"update.busy" = "请保存编辑、完成当前任务并退出其他 AlmaengRe 实例后重试。";
+"update.later" = "稍后";
+"update.install" = "下载并安装";
+"update.checking" = "正在检查更新…";
+"update.download" = "正在下载并验证更新…";
+"update.current" = "已是最新版本。";
+"update.checkFailed" = "无法检查更新。请稍后重试。";
+"update.installFailed" = "安装失败。请到 GitHub 查看最新版本。";
 
 "edited.save.title" = "存储编辑后的图像…";
 

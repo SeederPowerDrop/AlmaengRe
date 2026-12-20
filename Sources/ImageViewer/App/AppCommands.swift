@@ -6,14 +6,17 @@ struct AppCommands: Commands {
   @ObservedObject var shortcuts: ShortcutStore
   @ObservedObject var appearance: AppearanceStore
   @ObservedObject var language: LanguageStore
+  @ObservedObject var updates: AppUpdateCenter
   @ObservedObject private var comparison: FolderComparisonStore
   @ObservedObject private var mapPreview: PhotoMapPreviewState
 
-  init(store: AppStore, shortcuts: ShortcutStore, appearance: AppearanceStore, language: LanguageStore) {
+  init(store: AppStore, shortcuts: ShortcutStore, appearance: AppearanceStore, language: LanguageStore,
+    updates: AppUpdateCenter) {
     self.store = store
     self.shortcuts = shortcuts
     self.appearance = appearance
     self.language = language
+    self.updates = updates
     self.comparison = store.folderComparison
     self.mapPreview = store.photoMapPreview
   }
@@ -46,6 +49,9 @@ struct AppCommands: Commands {
         store.pauseSlideshow()
         openWindow(id: AboutView.windowID)
       }
+      Button(L10n.text("update.check")) { updates.check(manual: true) }
+        .disabled(updates.working)
+      Toggle(L10n.text("update.startup"), isOn: $updates.checksAtLaunch)
     }
 
     CommandGroup(replacing: .help) {

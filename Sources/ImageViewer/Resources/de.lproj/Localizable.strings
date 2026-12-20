@@ -888,6 +888,19 @@
 "update.complete" = "AlmaengRe wurde auf %@ aktualisiert";
 "update.summary.1.6" = "Kopiere oder verschiebe Ordner im Ordnerbaum oder zeige sie im Finder an. Du kannst auch den vorherigen Ordner beim Start wieder öffnen.";
 "update.summary.1.6.1" = "Das Blättern durch Fotos und die Videovorschau wurden verbessert. Hinweise mit Tastenkürzeln lassen sich auf der Startseite oder in den Einstellungen ein- und ausschalten.";
+"update.summary.1.6.2" = "Die App sucht beim Start nach Updates. Sie entscheiden, ob Sie diese installieren möchten.";
+"update.check" = "Nach Updates suchen…";
+"update.startup" = "Beim Start nach Updates suchen";
+"update.available" = "AlmaengRe %@ ist verfügbar";
+"update.restart" = "Die App lädt das Update von GitHub, prüft es und startet neu.";
+"update.busy" = "Speichern Sie Änderungen, schließen Sie Aufgaben ab und beenden Sie andere Instanzen von AlmaengRe. Versuchen Sie es dann erneut.";
+"update.later" = "Später";
+"update.install" = "Laden und installieren";
+"update.checking" = "Updates werden gesucht…";
+"update.download" = "Update wird geladen und geprüft…";
+"update.current" = "Ihre Version ist aktuell.";
+"update.checkFailed" = "Suche fehlgeschlagen. Versuchen Sie es später erneut.";
+"update.installFailed" = "Installation fehlgeschlagen. Die neueste Version finden Sie auf GitHub.";
 
 "edited.save.title" = "Bearbeitetes Bild sichern…";
 

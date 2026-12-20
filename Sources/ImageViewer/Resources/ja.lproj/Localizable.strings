@@ -888,6 +888,19 @@
 "update.complete" = "アルメンRe %@ にアップデートしました";
 "update.summary.1.6" = "フォルダツリーからフォルダをコピー・移動したり、Finder に表示したりできます。起動時に前回のフォルダを開く設定も追加しました。";
 "update.summary.1.6.1" = "写真の閲覧と動画のプレビューを改善しました。ショートカット付きのヒントはホーム画面や設定でオン・オフを切り替えられます。";
+"update.summary.1.6.2" = "起動時に新しいバージョンを確認します。通知からインストールを選べます。";
+"update.check" = "アップデートを確認…";
+"update.startup" = "起動時にアップデートを確認";
+"update.available" = "AlmaengRe %@ が利用できます";
+"update.restart" = "GitHub からダウンロードして検証した後、アプリを再起動します。";
+"update.busy" = "編集を保存し、処理を完了して他の AlmaengRe を終了してから再試行してください。";
+"update.later" = "後で";
+"update.install" = "ダウンロードしてインストール";
+"update.checking" = "アップデートを確認中…";
+"update.download" = "ダウンロードして検証中…";
+"update.current" = "最新バージョンです。";
+"update.checkFailed" = "確認できませんでした。後で再試行してください。";
+"update.installFailed" = "インストールできませんでした。GitHub で最新版をご確認ください。";
 
 "edited.save.title" = "編集した画像を保存…";
 

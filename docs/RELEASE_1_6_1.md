@@ -1,3 +1,5 @@
+> **1.6.1 이용자 안내** — [1.6.2를 한 번 수동으로 설치](https://github.com/SeederPowerDrop/AlmaengRe/releases/tag/v1.6.2)하면 다음 정식 버전부터 앱 안에서 업데이트할 수 있습니다.
+
 # 알맹Re 1.6.1 업데이트
 
 **빌드 177 · macOS 14 이상 · Apple Silicon 및 Intel 공용(Universal 2)**

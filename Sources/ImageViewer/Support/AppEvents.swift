@@ -8,15 +8,19 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, ObservableObje
     ?? ManualViewerQAContext.active?.defaults ?? .standard)
   private var pendingOpenURLs: [URL] = []
   private var openHandler: (@MainActor ([URL]) -> Void)?
+  let updates = AppUpdateCenter(defaults: OverviewReleaseBenchmark.isolatedDefaults
+    ?? ManualViewerQAContext.active?.defaults ?? .standard)
   var saveWorkspace: (@MainActor () -> Void)?
   weak var editingStore: AppStore?
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     guard let store = editingStore else { return .terminateNow }
     guard !store.hasPendingEditedTransition, !store.editingDialogPresented, !store.isExporting else { return .terminateCancel }
-    if store.deferForUnsavedEdits({ sender.reply(toApplicationShouldTerminate: true) },
+    if store.deferForUnsavedEdits({ [weak self] in
+      if self?.updates.deferQuitDuringPreparation() != true { sender.reply(toApplicationShouldTerminate: true) }
+    },
       onCancel: { sender.reply(toApplicationShouldTerminate: false) }) { return .terminateLater }
-    return .terminateNow
+    return updates.deferQuitDuringPreparation() ? .terminateLater : .terminateNow
   }
 
 
@@ -49,6 +53,7 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, ObservableObje
 
   func applicationWillTerminate(_ notification: Notification) {
     saveWorkspace?()
+    updates.willTerminate()
   }
 }
 

@@ -888,6 +888,19 @@
 "update.complete" = "Actualizado a AlmaengRe %@";
 "update.summary.1.6" = "Copia, mueve o muestra carpetas en Finder desde el árbol de carpetas. También puedes elegir reabrir la carpeta anterior al iniciar.";
 "update.summary.1.6.1" = "Hemos mejorado la navegación por las fotos y la vista previa de vídeos. Activa o desactiva la ayuda con atajos de teclado en la pantalla de inicio o en Ajustes.";
+"update.summary.1.6.2" = "La app busca actualizaciones al iniciarse. Puedes elegir si instalarlas desde el aviso.";
+"update.check" = "Buscar actualizaciones…";
+"update.startup" = "Buscar actualizaciones al iniciar";
+"update.available" = "AlmaengRe %@ está disponible";
+"update.restart" = "La app descargará la actualización de GitHub, la verificará y se reiniciará.";
+"update.busy" = "Guarda los cambios, termina las tareas y cierra las demás copias de AlmaengRe antes de reintentarlo.";
+"update.later" = "Más tarde";
+"update.install" = "Descargar e instalar";
+"update.checking" = "Buscando actualizaciones…";
+"update.download" = "Descargando y verificando la actualización…";
+"update.current" = "Tienes la última versión.";
+"update.checkFailed" = "No se pudieron buscar actualizaciones. Inténtalo más tarde.";
+"update.installFailed" = "No se pudo instalar la actualización. Consulta la última versión en GitHub.";
 
 "edited.save.title" = "Guardar imagen editada…";
 

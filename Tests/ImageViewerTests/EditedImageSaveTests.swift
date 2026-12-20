@@ -122,7 +122,9 @@ import Testing
     store.open(urls: [asset.url, other])
     for _ in 0..<500 where store.isLoading || store.isFiltering { try await Task.sleep(for: .milliseconds(10)) }
     try #require(store.currentAsset?.url == asset.url)
+    #expect(AppUpdateCenter.safeToRestart(store))
     store.rotateClockwise()
+    #expect(!AppUpdateCenter.safeToRestart(store))
     let rotated = store.currentAdjustments
     store.setAdjustmentGesture(true)
     for value in [0.1, 0.2, 0.4] { store.updateAdjustments { $0.brightness = value } }
@@ -146,6 +148,7 @@ import Testing
     store.navigatePage(1)
     store.resolveUnsavedImageEdits(.discard)
     #expect(store.currentAsset?.url == other && !store.hasUnsavedImageEdits)
+    #expect(AppUpdateCenter.safeToRestart(store))
     #expect(try Data(contentsOf: asset.url) == original)
     store.select(index: 0)
     #expect(store.currentAdjustments.isIdentity)

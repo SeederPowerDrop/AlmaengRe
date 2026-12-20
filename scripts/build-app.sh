@@ -67,6 +67,23 @@ else
   cp "$BIN_DIRECTORY/ImageViewer" "$CONTENTS_DIRECTORY/MacOS/ImageViewer"
 fi
 
+# Keep the relaunch helper separate from the viewer. It has no elevated privileges.
+mkdir -p "$CONTENTS_DIRECTORY/Helpers"
+build_update_helper() {
+  xcrun swiftc -O -swift-version 6 -parse-as-library -target "$1-apple-macosx14.0" \
+    "$PROJECT_DIRECTORY/Packaging/UpdateInstaller.swift" \
+    "$PROJECT_DIRECTORY/Sources/ImageViewer/Services/UpdatePackage.swift" -o "$2"
+}
+HELPER="$CONTENTS_DIRECTORY/Helpers/AlmaengUpdate"
+if [[ "$ARCHITECTURE_MODE" == universal ]]; then
+  build_update_helper arm64 "$ARM_BIN_DIRECTORY/AlmaengUpdate"
+  build_update_helper x86_64 "$INTEL_BIN_DIRECTORY/AlmaengUpdate"
+  lipo -create "$ARM_BIN_DIRECTORY/AlmaengUpdate" "$INTEL_BIN_DIRECTORY/AlmaengUpdate" -output "$HELPER"
+else
+  build_update_helper "$(uname -m)" "$HELPER"
+fi
+codesign --force --sign - "$HELPER"
+
 cp "$PROJECT_DIRECTORY/Packaging/Info.plist" "$CONTENTS_DIRECTORY/Info.plist"
 
 # SwiftPM 실행 파일의 언어 리소스를 실제 macOS 앱의 주 번들에도 넣습니다.

@@ -888,6 +888,19 @@
 "update.complete" = "Đã cập nhật lên AlmaengRe %@";
 "update.summary.1.6" = "Bạn có thể sao chép, di chuyển hoặc hiển thị thư mục trong Finder từ cây thư mục, và chọn mở lại thư mục trước đó khi khởi động.";
 "update.summary.1.6.1" = "Đã cải thiện việc duyệt ảnh và xem trước video. Bạn có thể bật hoặc tắt chú giải có phím tắt ở màn hình chính hoặc trong phần Cài đặt.";
+"update.summary.1.6.2" = "Ứng dụng kiểm tra bản cập nhật khi khởi động. Bạn có thể chọn cài đặt từ thông báo.";
+"update.check" = "Kiểm tra bản cập nhật…";
+"update.startup" = "Kiểm tra cập nhật khi khởi động";
+"update.available" = "Đã có AlmaengRe %@";
+"update.restart" = "Ứng dụng sẽ tải bản cập nhật từ GitHub, xác minh rồi khởi động lại.";
+"update.busy" = "Hãy lưu thay đổi, hoàn tất các tác vụ và thoát các bản AlmaengRe khác trước khi thử lại.";
+"update.later" = "Để sau";
+"update.install" = "Tải về và cài đặt";
+"update.checking" = "Đang kiểm tra cập nhật…";
+"update.download" = "Đang tải và xác minh bản cập nhật…";
+"update.current" = "Bạn đang dùng phiên bản mới nhất.";
+"update.checkFailed" = "Không thể kiểm tra cập nhật. Hãy thử lại sau.";
+"update.installFailed" = "Không thể cài đặt. Hãy xem bản mới nhất trên GitHub.";
 
 "edited.save.title" = "Lưu ảnh đã chỉnh sửa…";
 

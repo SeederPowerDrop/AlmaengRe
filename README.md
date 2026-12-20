@@ -2,25 +2,73 @@
 
 많은 사진을 한눈에 펼쳐 보고, 비교하고, 분류하는 macOS용 무료 오픈 소스 이미지 뷰어입니다. 알맹이3에서 느꼈던 즐거움을 이어 받아, SwiftUI·트랙패드·Apple의 색 관리 기능에 맞춰 만들고 있습니다.
 
-## 알맹Re 1.6.1 정식 버전
+## 알맹Re 1.6.2 정식 버전
+
+> **1.6.1 이하를 사용 중이라면 이번 한 번은 1.6.2로 수동 업데이트해 주세요.** 이전 버전에는 새 버전을 확인하고 설치하는 기능이 없습니다. 1.6.2를 설치하면 다음 정식 버전부터 앱에서 안내를 받고 업데이트할 수 있습니다.
 
 **macOS 14 이상 · Apple Silicon 및 Intel 공용(Universal 2)**
 
-**[DMG 다운로드](https://github.com/SeederPowerDrop/AlmaengRe/releases/download/v1.6.1/AlmaengRe-1.6.1-macos-universal.dmg)** · [ZIP 다운로드](https://github.com/SeederPowerDrop/AlmaengRe/releases/download/v1.6.1/AlmaengRe-1.6.1-macos-universal.zip) · [SHA-256 체크섬](https://github.com/SeederPowerDrop/AlmaengRe/releases/download/v1.6.1/SHA256SUMS.txt) · [GitHub 릴리스](https://github.com/SeederPowerDrop/AlmaengRe/releases/tag/v1.6.1)
+[DMG 다운로드](https://github.com/SeederPowerDrop/AlmaengRe/releases/download/v1.6.2/AlmaengRe-1.6.2-macos-universal.dmg) · [앱 ZIP 다운로드](https://github.com/SeederPowerDrop/AlmaengRe/releases/download/v1.6.2/AlmaengRe-1.6.2-macos-universal.zip) · [SHA-256 체크섬](https://github.com/SeederPowerDrop/AlmaengRe/releases/download/v1.6.2/SHA256SUMS.txt) · [GitHub 릴리스](https://github.com/SeederPowerDrop/AlmaengRe/releases/tag/v1.6.2)
 
-버튼에 마우스를 올리면 사용법과 단축키를 알려 주는 **도움말 말풍선**을 추가했습니다. 시작 화면과 설정에서 켜고 끌 수 있습니다. 몽땅보기에서 분류 후 화면이 비던 문제를 고치고, 다중보기 왕복 탐색과 RAW·영상 미리보기 처리를 개선했습니다. [전체 변경 내용과 측정 결과](docs/RELEASE_1_6_1.md) · [이전 1.6 업데이트](docs/RELEASE_1_6.md)
+편집 중인 사진을 저장하고 알맹Re를 종료하세요. DMG를 열거나 앱 ZIP의 압축을 푼 뒤 **알맹Re.app**을 **응용 프로그램** 폴더로 옮겨 기존 앱을 교체하세요. 새 앱을 열면 창 제목에서 **1.6.2**를 확인할 수 있습니다.
 
-기존 사용자는 편집한 사진을 저장하고 앱을 종료하세요. DMG를 열거나 ZIP 압축을 풀고 **알맹Re.app**을 **응용 프로그램**으로 옮겨 기존 앱을 교체하세요. 새 앱을 처음 실행하면 창 상단에 업데이트 완료 안내가 표시됩니다. 자동 다운로드와 자동 설치는 지원하지 않습니다.
+다음 정식 버전이 나오면 앱을 열 때 창 상단에 안내가 뜹니다. **다운로드 및 설치**를 누르면 파일을 검증하고 앱을 교체한 뒤 다시 엽니다. **나중에**를 누르면 설치를 미룰 수 있습니다. 메뉴 막대의 **알맹Re → 업데이트 확인…**으로 다시 확인하거나 **앱 시작 시 업데이트 확인**을 끌 수 있습니다.
 
-현재 배포본은 ad-hoc 서명이며 **Apple Developer ID 서명·공증은 적용되지 않았습니다**. macOS에서 첫 실행이 제한될 수 있습니다. Apple Silicon Mac에서 기본 실행과 Rosetta를 통한 Intel용 실행을 확인했습니다. 실제 Intel Mac에서의 실행은 검증하지 못했습니다.
+[1.6.2 변경 내용과 설치 안내](docs/RELEASE_1_6_2.md) · [이전 1.6.1 업데이트](docs/RELEASE_1_6_1.md)
 
-![알맹Re 메인 화면 — 여러 사진을 한 창에서 보고 분류하기](docs/images/main-window.jpg)
+현재 배포본은 ad-hoc 서명이며 **Apple Developer ID 서명과 공증을 받지 않았습니다**. macOS가 첫 실행이나 업데이트를 제한할 수 있습니다. Apple Silicon Mac에서 기본 실행과 Rosetta를 통한 Intel용 실행을 확인했습니다. 실제 Intel Mac에서는 확인하지 못했습니다.
 
-*알맹Re 메인 화면 · 합성 데모 사진을 연 0.13.1 개발 버전 화면입니다.*
+## 알맹Re 화면 둘러보기
+
+알맹Re **1.6.1**에서 직접 만든 풍경 그림 32장을 열어 촬영했습니다. 1.6.2에 추가된 업데이트 안내는 이 화면에 포함되지 않습니다. 이미지를 클릭하면 크게 볼 수 있습니다.
+
+[게시용 JPEG 8장 · 2.7 MB](https://github.com/SeederPowerDrop/AlmaengRe/releases/download/v1.6.2/AlmaengRe-screenshots-1.6.1-jpg.zip) · [원본 PNG 8장 · 47.6 MB](https://github.com/SeederPowerDrop/AlmaengRe/releases/download/v1.6.2/AlmaengRe-screenshots-1.6.1-png.zip)
+
+### 4장 보기
+
+[![알맹Re 1.6.1 4장 보기](docs/images/1.6.1/Four.jpg)](docs/images/1.6.1/Four.jpg)
+
+### 몽땅보기에서 별점과 분류 확인
+
+[![알맹Re 1.6.1 몽땅보기에서 별점과 분류 확인](docs/images/1.6.1/GridMarks.jpg)](docs/images/1.6.1/GridMarks.jpg)
+
+<details>
+<summary>6장 보기, 집중 보기, 몽땅보기, 한 장 보기, 분류와 처음 화면 더 보기</summary>
+
+### 6장 보기
+
+[![알맹Re 1.6.1 6장 보기](docs/images/1.6.1/Six.jpg)](docs/images/1.6.1/Six.jpg)
+
+### 집중 보기
+
+[![알맹Re 1.6.1 집중 보기](docs/images/1.6.1/Focus.jpg)](docs/images/1.6.1/Focus.jpg)
+
+### 몽땅보기
+
+[![알맹Re 1.6.1 몽땅보기](docs/images/1.6.1/Overview.jpg)](docs/images/1.6.1/Overview.jpg)
+
+### 한 장 보기
+
+[![알맹Re 1.6.1 한 장 보기](docs/images/1.6.1/Single.jpg)](docs/images/1.6.1/Single.jpg)
+
+### 다중보기에서 사진 분류
+
+[![알맹Re 1.6.1 다중보기에서 사진 분류](docs/images/1.6.1/Marks.jpg)](docs/images/1.6.1/Marks.jpg)
+
+### 처음 화면
+
+[![알맹Re 1.6.1 처음 화면](docs/images/1.6.1/Home.jpg)](docs/images/1.6.1/Home.jpg)
+
+</details>
 
 **과거 성능 개선:** [성능 개선 연혁](docs/performance/history.ko.md)에서 9월 로딩 설계, 10월 선로딩·캐시 왕복·혼합 사용 검증, 11월 RAW 복귀·크기 조절 개선과 미채택 실험을 확인하세요.
 
-## 알맹Re 1.5.4 화면
+<details>
+<summary>이전 버전 화면 보기 · 1.5.4와 0.13.1</summary>
+
+![알맹Re 0.13.1 메인 화면](docs/images/main-window.jpg)
+
+### 알맹Re 1.5.4 화면
 
 합성 데모 사진과 영상으로 촬영한 실제 앱 화면입니다.
 
@@ -39,6 +87,8 @@
 ### 영상과 파일 정리
 
 ![영상 재생과 탐색](docs/images/1.5.4-video.png)
+
+</details>
 
 ## 핵심 기능 화면으로 보기
 

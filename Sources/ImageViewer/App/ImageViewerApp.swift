@@ -47,9 +47,8 @@ struct ImageViewerApp: App {
           }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-          if let version = updateNotice.pendingVersion {
-            UpdateNoticeBanner(version: version, dismiss: updateNotice.dismiss)
-          }
+          UpdateBanners(updates: applicationDelegate.updates, previous: updateNotice.pendingVersion,
+            acknowledge: updateNotice.dismiss, install: { applicationDelegate.updates.install($0, store: store) })
         }
         .font(ViewerUIMetrics.font(.body))
         .environment(\.locale, language.locale)
@@ -63,6 +62,7 @@ struct ImageViewerApp: App {
           updateNotice.checkLaunch()
           manualQA?.start()
           if releaseBenchmark == nil, manualQA == nil {
+            applicationDelegate.updates.start()
             // The attached handler has already drained any pending Finder request.
             Task { await store.restoreWorkspaceOnLaunch() }
           }
@@ -78,7 +78,7 @@ struct ImageViewerApp: App {
     .environment(\.locale, language.locale)
     .commands {
       AppCommands(store: store, shortcuts: shortcuts, appearance: applicationDelegate.appearance,
-        language: language)
+        language: language, updates: applicationDelegate.updates)
     }
 
     Settings {
@@ -111,5 +111,20 @@ struct ImageViewerApp: App {
     .defaultPosition(.center)
     .commandsRemoved()
     .environment(\.locale, language.locale)
+  }
+}
+
+private struct UpdateBanners: View {
+  @ObservedObject var updates: AppUpdateCenter
+  let previous: String?
+  let acknowledge: () -> Void
+  let install: (ReleaseUpdate) -> Void
+
+  var body: some View {
+    if updates.status != .idle {
+      ReleaseUpdateBanner(status: updates.status, install: install, dismiss: updates.dismiss)
+    } else if let previous {
+      UpdateNoticeBanner(version: previous, dismiss: acknowledge)
+    }
   }
 }

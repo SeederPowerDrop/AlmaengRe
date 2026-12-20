@@ -888,6 +888,19 @@
 "update.complete" = "알맹Re %@ 업데이트 완료";
 "update.summary.1.6" = "폴더 트리에서 폴더를 복사하거나 이동하고 Finder에서 바로 볼 수 있습니다. 이제 앱을 시작할 때 이전 폴더를 다시 열 수도 있습니다.";
 "update.summary.1.6.1" = "사진 탐색과 영상 미리보기를 개선했습니다. 시작 화면이나 설정에서 단축키가 표시되는 도움말 말풍선을 켜고 끌 수 있습니다.";
+"update.summary.1.6.2" = "앱을 열면 새 버전을 확인합니다. 안내에서 설치를 선택할 수 있습니다.";
+"update.check" = "업데이트 확인…";
+"update.startup" = "앱 시작 시 업데이트 확인";
+"update.available" = "알맹Re %@ 버전이 있습니다";
+"update.restart" = "GitHub에서 다운로드하고 검증한 뒤 앱을 재시작합니다.";
+"update.busy" = "편집을 저장하고 진행 중인 작업을 마친 뒤 다른 알맹Re 앱을 종료하고 다시 시도하세요.";
+"update.later" = "나중에";
+"update.install" = "다운로드 및 설치";
+"update.checking" = "새 버전을 확인하고 있습니다…";
+"update.download" = "업데이트를 다운로드하고 검증하고 있습니다…";
+"update.current" = "최신 버전을 사용 중입니다.";
+"update.checkFailed" = "업데이트를 확인하지 못했습니다. 잠시 후 다시 시도하세요.";
+"update.installFailed" = "업데이트를 설치하지 못했습니다. GitHub에서 최신 버전을 확인하세요.";
 
 "edited.save.title" = "편집한 이미지 저장…";
 

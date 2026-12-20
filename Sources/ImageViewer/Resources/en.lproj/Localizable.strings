@@ -888,6 +888,19 @@
 "update.complete" = "Updated to AlmaengRe %@";
 "update.summary.1.6" = "Copy, move, or reveal folders in Finder from the folder tree, and choose to reopen your previous folder at startup.";
 "update.summary.1.6.1" = "Photo browsing and video previews have been improved. Turn tooltips with keyboard shortcuts on or off on the home screen or in Settings.";
+"update.summary.1.6.2" = "The app checks for updates at launch. You choose whether to install them.";
+"update.check" = "Check for Updates…";
+"update.startup" = "Check for Updates at Launch";
+"update.available" = "AlmaengRe %@ is available";
+"update.restart" = "The app will download from GitHub, verify the update and restart.";
+"update.busy" = "Save edits, finish pending work and quit other copies of AlmaengRe before retrying.";
+"update.later" = "Later";
+"update.install" = "Download and Install";
+"update.checking" = "Checking for updates…";
+"update.download" = "Downloading and verifying the update…";
+"update.current" = "You’re up to date.";
+"update.checkFailed" = "Couldn’t check for updates. Try again later.";
+"update.installFailed" = "Installation failed. Check GitHub for the latest release.";
 
 "edited.save.title" = "Save Edited Image…";
 
