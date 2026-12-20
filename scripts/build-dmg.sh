@@ -68,10 +68,10 @@ mkdir "$STAGING_DIRECTORY" "$MOUNT_DIRECTORY"
 /bin/ln -s /Applications "$STAGING_DIRECTORY/Applications"
 /usr/bin/codesign --verify --deep --strict "$STAGING_DIRECTORY/$APP_NAME"
 
-# HFS+와 UDZO는 지원 대상인 macOS 14 이상의 Intel·Apple Silicon에서 열립니다.
+# 한글 앱 이름을 보존하고 마운트한 이미지에서도 앱을 실행할 수 있도록 APFS를 사용합니다.
 # 앱과 설치 대상 링크 외에 작업 폴더나 로컬 검수 자료는 넣지 않습니다.
 /usr/bin/hdiutil create -srcfolder "$STAGING_DIRECTORY" \
-  -volname "$VOLUME_NAME" -fs HFS+ -format UDZO \
+  -volname "$VOLUME_NAME" -fs APFS -format UDZO \
   -imagekey zlib-level=9 -nospotlight "$TEMP_DMG_PATH"
 /usr/bin/hdiutil verify "$TEMP_DMG_PATH"
 /usr/bin/hdiutil attach "$TEMP_DMG_PATH" -readonly -nobrowse -noautoopen \
